@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Moobius
+GenericName=Music Player
+Comment=Browse and play local MP3 music with a GNOME Files-inspired interface
+Exec=moobius %U
+Icon=io.github.moobius.Player
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;Music;GTK;
+Keywords=Music;Audio;MP3;Player;Nautilus;Files;Album;Song;
+MimeType=audio/mpeg;audio/mp3;
+StartupNotify=true
+X-GNOME-UsesNotifications=true

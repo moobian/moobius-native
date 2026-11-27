@@ -1,0 +1,4 @@
+data/io.github.moobius.Player.desktop.in
+data/io.github.moobius.Player.metainfo.xml.in
+data/io.github.moobius.Player.gschema.xml
+src/window.py

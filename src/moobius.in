@@ -1,0 +1,26 @@
+#!@PYTHON@
+import os
+import sys
+import signal
+import gettext
+
+VERSION = '@VERSION@'
+APP_ID = '@APP_ID@'
+pkgdatadir = '@pkgdatadir@'
+
+sys.path.insert(1, pkgdatadir)
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+gettext.install('moobius', os.path.join(pkgdatadir, '..', 'locale'))
+
+if __name__ == '__main__':
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    gi.require_version('Gst', '1.0')
+
+    from gi.repository import Gio
+    resource = Gio.Resource.load(os.path.join(pkgdatadir, 'moobius.gresource'))
+    resource._register()
+
+    from moobius import main
+    sys.exit(main.main(VERSION, APP_ID))

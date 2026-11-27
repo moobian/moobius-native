@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.moobius.Player</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Moobius</name>
+  <summary>Nautilus-inspired offline MP3 music player for GNOME 50</summary>
+  <description>
+    <p>
+      Moobius is a fast, 100% offline MP3 music player modeled directly after GNOME Files (Nautilus)
+      using GTK 4 and Libadwaita 1.9. Browse your local music library like folders and files across
+      All Songs, Albums, Artists, Years, and your live Play Queue.
+    </p>
+    <ul>
+      <li>Nautilus-authentic pathbar, sidebar navigation, and Adwaita Light/Dark styling</li>
+      <li>Three view modes: Standard List View, High-Density Compact List View, and Grid View</li>
+      <li>Live Now Playing album art card directly beneath Play Queue in the sidebar</li>
+      <li>Offline ID3v1/ID3v2 metadata and embedded cover art extraction</li>
+      <li>Instant sorting by Song Title, Album, Artist, or Release Year</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.moobius.Player.desktop</launchable>
+  <provides>
+    <mediatype>audio/mpeg</mediatype>
+  </provides>
+  <releases>
+    <release version="1.0.0" date="2026-11-17">
+      <description>
+        <p>Initial GNOME 50 native release with List, Compact List, and Grid views, sidebar Now Playing artwork card, and GStreamer MP3 playback.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

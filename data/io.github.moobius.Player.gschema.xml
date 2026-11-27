@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="moobius">
+  <schema id="io.github.moobius.Player" path="/io/github/moobius/Player/">
+    <key name="window-width" type="i">
+      <default>1080</default>
+      <summary>Default window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>700</default>
+      <summary>Default window height</summary>
+    </key>
+    <key name="view-mode" type="s">
+      <default>'list'</default>
+      <summary>Active view mode (list, compact, grid)</summary>
+    </key>
+    <key name="sort-field" type="s">
+      <default>'title'</default>
+      <summary>Sort field (title, album, artist, year)</summary>
+    </key>
+    <key name="sort-ascending" type="b">
+      <default>true</default>
+      <summary>Sort direction</summary>
+    </key>
+    <key name="volume" type="d">
+      <default>0.85</default>
+      <summary>Playback volume (0.0 to 1.0)</summary>
+    </key>
+    <key name="music-folders" type="as">
+      <default>[]</default>
+      <summary>Saved local MP3 folder paths</summary>
+    </key>
+  </schema>
+</schemalist>

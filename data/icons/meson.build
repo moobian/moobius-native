@@ -1,0 +1,9 @@
+install_data(
+  'hicolor/scalable/apps/io.github.moobius.Player.svg',
+  install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'scalable', 'apps'),
+)
+
+install_data(
+  'hicolor/symbolic/apps/io.github.moobius.Player-symbolic.svg',
+  install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'symbolic', 'apps'),
+)
