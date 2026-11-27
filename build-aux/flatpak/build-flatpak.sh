@@ -2,10 +2,10 @@
 set -euo pipefail
 
 APP_ID="io.github.moobius.Player"
-MANIFEST="${APP_ID}.yml"
+MANIFEST="build-aux/flatpak/${APP_ID}.yml"
 BUILD_DIR=".flatpak-build"
 REPO_DIR=".flatpak-repo"
-BUNDLE_FILE="moobius-1.1.9-x86_64.flatpak"
+BUNDLE_FILE="moobius-1.0.0-x86_64.flatpak"
 
 echo "==> Checking GNOME 50 SDK & Platform..."
 if ! flatpak info org.gnome.Sdk//50 >/dev/null 2>&1; then

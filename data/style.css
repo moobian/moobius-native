@@ -1,25 +1,13 @@
 /* Moobius GNOME 50 / Libadwaita 1.9 Nautilus-inspired styling */
 
 .nautilus-sidebar {
-  background-color: shade(@window_bg_color, 0.90);
-}
-
-.sidebar-headerbar {
-  background-color: shade(@window_bg_color, 0.90);
-}
-
-.navigation-sidebar {
-  background-color: transparent;
+  background-color: @sidebar_bg_color;
 }
 
 .navigation-sidebar row {
   border-radius: 9px;
   margin: 2px 8px;
-  min-height: 34px;
-}
-
-.sidebar-separator {
-  margin: 4px 10px;
+  min-height: 36px;
 }
 
 .now-playing-sidebar-card {
@@ -27,7 +15,7 @@
   border: 1px solid @borders;
   border-radius: 12px;
   padding: 10px;
-  margin: 6px 10px 10px 10px;
+  margin: 8px 10px 10px 10px;
   transition: background-color 150ms ease;
 }
 
@@ -40,99 +28,32 @@
   background-color: alpha(@window_fg_color, 0.08);
 }
 
-.main-content-headerbar {
-  background-color: @headerbar_bg_color;
-  border-bottom: none;
-  box-shadow: none;
-}
-
-.nav-history-btn {
-  min-height: 28px;
-  min-width: 28px;
+.pathbar-box {
+  background-color: alpha(@headerbar_fg_color, 0.07);
+  border-radius: 8px;
   padding: 2px 6px;
-  border-radius: 6px;
 }
 
-.nautilus-search-entry {
-  min-height: 28px;
-  max-height: 30px;
-  border-radius: 6px;
-  padding-top: 1px;
-  padding-bottom: 1px;
-  padding-left: 8px;
-  padding-right: 8px;
+.compact-row {
+  min-height: 30px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
-.list-scrolled-window,
-columnview,
-columnview listview {
-  background-color: @headerbar_bg_color;
+.standard-row {
+  min-height: 48px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
-columnview header,
-columnview > header {
-  background-color: @headerbar_bg_color;
-  background-image: none;
-  box-shadow: none;
-  border-top: none;
-  border-bottom: none;
-  border-left: none;
-  border-right: none;
+.grid-card {
+  border-radius: 12px;
+  padding: 10px;
+  transition: background-color 120ms ease;
 }
 
-columnview,
-columnview listview,
-columnview listview > row,
-columnview listview > row > cell {
-  border-left: none;
-  border-right: none;
-  border-top: none;
-  border-bottom: none;
-}
-
-columnview listview > row {
-  min-height: 20px;
-  padding-top: 0px;
-  padding-bottom: 0px;
-  margin-top: 0px;
-  margin-bottom: 0px;
-}
-
-columnview listview > row > cell {
-  padding-top: 0px;
-  padding-bottom: 0px;
-}
-
-columnview listview > row.playing-row {
-  background-color: shade(@headerbar_bg_color, 1.07);
-}
-
-columnview listview > row.playing-row:selected {
-  background-color: mix(shade(@headerbar_bg_color, 1.07), @accent_bg_color, 0.22);
-}
-
-.playing-label {
-  color: @accent_bg_color;
-  font-weight: 700;
-}
-
-columnview header button,
-columnview > header > button {
-  background-color: @headerbar_bg_color;
-  background-image: none;
-  box-shadow: none;
-  border-top: none;
-  border-bottom: none;
-  border-left: none;
-  border-right: none;
-  font-weight: 600;
-  min-height: 26px;
-  padding-top: 1px;
-  padding-bottom: 1px;
-}
-
-.sort-indicator-icon {
-  color: @accent_bg_color;
+.grid-card:hover {
+  background-color: alpha(@window_fg_color, 0.06);
 }
 
 .player-transport-bar {
