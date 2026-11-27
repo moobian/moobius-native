@@ -1,16 +1,12 @@
 # Moobius - a native GNOME music player.
 
-## Concept
-
-Initial concept screenshot:
-
 <table>
   <tr>
-    <td width=100%><img src="./screenshots/moobius-concept.png" width="100%"></td> 
+    <td width=100%><img src="./screenshots/moobius-1.1.8.png" width="100%"></td> 
   </tr>
 </table>
 
-I love GNOME. The consistency, the design. In particular, the Nautilus file manager. I wanted to create a music application which mimicks Nautilus in look and feel.
+**I love GNOME. The consistency, the design. In particular, the Nautilus file manager. I wanted to create a music application which mimicks Nautilus in look and feel.**
 
 I dislike streaming music, preferring an MP3 collection to be old-school and local, with artworks and tags. My usage of iTunes was in list mode, only having album art cards displayed while an album was playing. 
 
