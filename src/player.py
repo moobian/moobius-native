@@ -16,6 +16,7 @@ class AudioPlayer(GObject.Object):
         self.is_playing = False
         self.current_track: Optional[Track] = None
         self._poll_id = 0
+        self._last_sec = -1
 
         bus = self.playbin.get_bus()
         bus.add_signal_watch()
@@ -25,6 +26,7 @@ class AudioPlayer(GObject.Object):
     def load_and_play(self, track: Track):
         self.stop()
         self.current_track = track
+        self._last_sec = -1
         uri = Gst.filename_to_uri(track.path)
         self.playbin.set_property("uri", uri)
         self.play()
@@ -53,6 +55,7 @@ class AudioPlayer(GObject.Object):
         self._stop_polling()
         self.playbin.set_state(Gst.State.NULL)
         self.is_playing = False
+        self._last_sec = -1
         self.emit("state-changed", False)
 
     def seek(self, seconds: float):
@@ -64,6 +67,7 @@ class AudioPlayer(GObject.Object):
             Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
             ns,
         )
+        self._last_sec = -1
 
     def set_volume(self, value: float):
         clamped = max(0.0, min(1.0, value))
@@ -71,7 +75,7 @@ class AudioPlayer(GObject.Object):
 
     def _start_polling(self):
         if self._poll_id == 0:
-            self._poll_id = GLib.timeout_add(250, self._poll_position)
+            self._poll_id = GLib.timeout_add(500, self._poll_position)
 
     def _stop_polling(self):
         if self._poll_id != 0:
@@ -86,12 +90,16 @@ class AudioPlayer(GObject.Object):
         ok_dur, dur_ns = self.playbin.query_duration(Gst.Format.TIME)
         pos = (pos_ns / Gst.SECOND) if ok_pos else 0.0
         dur = (dur_ns / Gst.SECOND) if ok_dur else (self.current_track.duration if self.current_track else 0.0)
-        self.emit("position-updated", pos, dur)
+        whole_sec = int(pos)
+        if whole_sec != self._last_sec:
+            self._last_sec = whole_sec
+            self.emit("position-updated", pos, dur)
         return True
 
     def _on_eos(self, *_args):
         self._stop_polling()
         self.is_playing = False
+        self._last_sec = -1
         self.emit("state-changed", False)
         self.emit("track-ended")
 

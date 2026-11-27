@@ -1,0 +1,54 @@
+# English translations for moobius package.
+# Copyright (C) 2026 Moobius Contributors
+# This file is distributed under the same license as the moobius package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: moobius 1.0.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-24 09:00+1100\n"
+"PO-Revision-Date: 2026-11-24 09:00+1100\n"
+"Last-Translator: Moobius Contributors\n"
+"Language-Team: English\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: data/io.github.moobius.Player.desktop.in:2
+msgid "Moobius"
+msgstr "Moobius"
+
+#: data/io.github.moobius.Player.desktop.in:3
+msgid "Music Player"
+msgstr "Music Player"
+
+#: data/io.github.moobius.Player.desktop.in:4
+msgid "Browse and play local MP3 music with a GNOME Files-inspired interface"
+msgstr "Browse and play local MP3 music with a GNOME Files-inspired interface"
+
+#: data/io.github.moobius.Player.metainfo.xml.in:7
+#: data/io.github.moobius.Player.metainfo.xml.in:8
+msgid "Nautilus-inspired offline MP3 music player for GNOME 50"
+msgstr "Nautilus-inspired offline MP3 music player for GNOME 50"
+
+#: src/window.py
+msgid "All Songs"
+msgstr "All Songs"
+
+#: src/window.py
+msgid "Albums"
+msgstr "Albums"
+
+#: src/window.py
+msgid "Artists"
+msgstr "Artists"
+
+#: src/window.py
+msgid "Years"
+msgstr "Years"
+
+#: src/window.py
+msgid "Play Queue"
+msgstr "Play Queue"
