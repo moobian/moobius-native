@@ -23,7 +23,7 @@
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="1.0.0" date="2026-11-27">
+    <release version="1.1.9" date="2026-11-28">
       <description>
         <p>GNOME 50 release with ultra-compact GtkColumnView, column visibility toggles, and sticky sorting headers.</p>
       </description>

@@ -36,6 +36,7 @@ class Track:
     _title_key: str = field(init=False, repr=False)
     _album_key: Tuple[str, int, str] = field(init=False, repr=False)
     _artist_key: Tuple[str, str, int] = field(init=False, repr=False)
+    _artist_chronological_key: Tuple[str, int, str, int, str] = field(init=False, repr=False)
     _genre_key: Tuple[str, str, int] = field(init=False, repr=False)
     _year_key: Tuple[int, str, int] = field(init=False, repr=False)
 
@@ -48,6 +49,7 @@ class Track:
         self._title_key = t_low
         self._album_key = (al_low, self.track_num, t_low)
         self._artist_key = (ar_low, al_low, self.track_num)
+        self._artist_chronological_key = (ar_low, self.year, al_low, self.track_num, t_low)
         self._genre_key = (g_low, ar_low, t_low)
         self._year_key = (self.year, al_low, self.track_num)
 

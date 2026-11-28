@@ -100,10 +100,12 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.filter_value: Optional[str] = None
         self._nav_history: List[Tuple[str, Optional[str]]] = [("songs", None)]
         self._nav_history_idx: int = 0
-        self.sort_field = self.settings.get_string("sort-field")
+        self.sort_field = self.settings.get_string("sort-field") or "artist_chronological"
         self.sort_asc = self.settings.get_boolean("sort-ascending")
         self.search_query = ""
         self._seeking = False
+        self.repeat_mode: str = "off"  # "off", "album", "track"
+        self.shuffle_enabled: bool = False
 
         valid_ids = {cid for cid, _, _, _ in COLUMN_DEFS}
         saved_vis = [cid for cid in self.settings.get_strv("visible-columns") if cid in valid_ids]
@@ -172,7 +174,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
             ("songs", "All Songs", "folder-music-symbolic"),
             ("albums", "Albums", "media-optical-symbolic"),
             ("artists", "Artists", "avatar-default-symbolic"),
-            ("years", "Years", "x-office-calendar-symbolic"),
             ("queue", "Play Queue", "view-list-symbolic"),
         ]
         self.nav_rows = {}
@@ -248,13 +249,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_toolbar = Adw.ToolbarView()
         content_header = Adw.HeaderBar()
         content_header.add_css_class("main-content-headerbar")
-        content_header.set_centering_policy(Adw.CenteringPolicy.LOOSE)
-
-        # Left-aligned header container: back/forward history arrows + expanding search bar + sort control
-        header_left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, hexpand=True)
-        header_left_box.set_halign(Gtk.Align.FILL)
+        content_header.set_centering_policy(Adw.CenteringPolicy.STRICT)
 
         nav_arrows_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        nav_arrows_box.add_css_class("nav-arrows-box")
+        nav_arrows_box.set_margin_start(2)
         nav_arrows_box.set_valign(Gtk.Align.CENTER)
 
         self.back_btn = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
@@ -271,19 +270,27 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         nav_arrows_box.append(self.back_btn)
         nav_arrows_box.append(self.forward_btn)
-        header_left_box.append(nav_arrows_box)
+        content_header.pack_start(nav_arrows_box)
 
-        # Nautilus-style inline search entry expanding across remaining horizontal space
+        # Wide search bar centered between history buttons and sort button
+        search_center_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, hexpand=True)
+        search_center_box.set_halign(Gtk.Align.CENTER)
+        search_center_box.set_valign(Gtk.Align.CENTER)
+
         self.search_entry = Gtk.SearchEntry(placeholder_text="Search Library", hexpand=True)
         self.search_entry.add_css_class("nautilus-search-entry")
-        self.search_entry.set_halign(Gtk.Align.FILL)
+        self.search_entry.set_width_chars(38)
+        self.search_entry.set_size_request(420, -1)
+        self.search_entry.set_halign(Gtk.Align.CENTER)
         self.search_entry.set_valign(Gtk.Align.CENTER)
         self.search_entry.connect("search-changed", self._on_search_changed)
         self.search_entry.connect("stop-search", self._on_search_stop)
-        header_left_box.append(self.search_entry)
+        search_center_box.append(self.search_entry)
+        content_header.set_title_widget(search_center_box)
 
         sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
         sort_menu = Gio.Menu()
+        sort_menu.append("Artist Chronological", "win.sort::artist_chronological")
         sort_menu.append("Artist", "win.sort::artist")
         sort_menu.append("Song", "win.sort::title")
         sort_menu.append("Album", "win.sort::album")
@@ -294,9 +301,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sort_menu.append("Bit Rate", "win.sort::bitrate")
         sort_menu.append("Reverse Order", "win.sort-reverse")
         sort_btn.set_menu_model(sort_menu)
-        header_left_box.append(sort_btn)
-
-        content_header.set_title_widget(header_left_box)
+        content_header.pack_end(sort_btn)
 
         content_toolbar.add_top_bar(content_header)
 
@@ -380,6 +385,38 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.duration_lbl = Gtk.Label(label="0:00", width_chars=5)
         self.duration_lbl.add_css_class("numeric")
         transport.append(self.duration_lbl)
+
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        mode_box.set_valign(Gtk.Align.CENTER)
+
+        self.repeat_album_btn = Gtk.ToggleButton(
+            icon_name="media-playlist-repeat-symbolic",
+            tooltip_text="Repeat Album",
+        )
+        self.repeat_album_btn.add_css_class("flat")
+        self.repeat_album_btn.add_css_class("transport-mode-btn")
+        self.repeat_album_btn.connect("toggled", self._on_repeat_album_toggled)
+
+        self.repeat_track_btn = Gtk.ToggleButton(
+            icon_name="media-playlist-repeat-song-symbolic",
+            tooltip_text="Repeat Track",
+        )
+        self.repeat_track_btn.add_css_class("flat")
+        self.repeat_track_btn.add_css_class("transport-mode-btn")
+        self.repeat_track_btn.connect("toggled", self._on_repeat_track_toggled)
+
+        self.shuffle_btn = Gtk.ToggleButton(
+            icon_name="media-playlist-shuffle-symbolic",
+            tooltip_text="Shuffle",
+        )
+        self.shuffle_btn.add_css_class("flat")
+        self.shuffle_btn.add_css_class("transport-mode-btn")
+        self.shuffle_btn.connect("toggled", self._on_shuffle_toggled)
+
+        mode_box.append(self.repeat_album_btn)
+        mode_box.append(self.repeat_track_btn)
+        mode_box.append(self.shuffle_btn)
+        transport.append(mode_box)
 
         transport.append(Gtk.Image.new_from_icon_name("audio-volume-high-symbolic"))
 
@@ -880,6 +917,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         if q:
             items = [t for t in items if q in t._search_blob]
         key_fn = {
+            "artist_chronological": lambda t: t._artist_chronological_key,
             "artist": lambda t: t._artist_key,
             "title": lambda t: t._title_key,
             "album": lambda t: t._album_key,
@@ -888,7 +926,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
             "duration": lambda t: t.duration,
             "track_num": lambda t: t.track_num,
             "bitrate": lambda t: t.bitrate,
-        }.get(self.sort_field, lambda t: t._title_key)
+        }.get(self.sort_field, lambda t: t._artist_chronological_key)
         return sorted(items, key=key_fn, reverse=not self.sort_asc)
 
     def _find_header_button_at(self, x: float, y: float) -> Optional[Tuple[int, Gtk.ColumnViewColumn]]:
@@ -1051,12 +1089,74 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.player.load_and_play(track)
             self._update_now_playing_card(track)
 
-    def play_next(self):
-        if self.queue and self.queue_index + 1 < len(self.queue):
+    def _on_repeat_album_toggled(self, btn: Gtk.ToggleButton):
+        if btn.get_active():
+            if self.repeat_track_btn.get_active():
+                self.repeat_track_btn.set_active(False)
+            self.repeat_mode = "album"
+        elif self.repeat_mode == "album":
+            self.repeat_mode = "off"
+
+    def _on_repeat_track_toggled(self, btn: Gtk.ToggleButton):
+        if btn.get_active():
+            if self.repeat_album_btn.get_active():
+                self.repeat_album_btn.set_active(False)
+            self.repeat_mode = "track"
+        elif self.repeat_mode == "track":
+            self.repeat_mode = "off"
+
+    def _on_shuffle_toggled(self, btn: Gtk.ToggleButton):
+        self.shuffle_enabled = btn.get_active()
+
+    def _album_indices_in_queue(self, track: Track) -> List[int]:
+        alb = (track.album or "").lower()
+        art = (track.artist or "").lower()
+        indices = [
+            i for i, t in enumerate(self.queue)
+            if (t.album or "").lower() == alb and (t.artist or "").lower() == art
+        ]
+        return indices if indices else list(range(len(self.queue)))
+
+    def play_next(self, auto_advance: bool = False):
+        if not self.queue:
+            return
+        if auto_advance and self.repeat_mode == "track" and 0 <= self.queue_index < len(self.queue):
+            self._play_queue_index(self.queue_index)
+            return
+
+        if self.shuffle_enabled:
+            import random
+            pool = (
+                self._album_indices_in_queue(self.queue[self.queue_index])
+                if (self.repeat_mode == "album" and 0 <= self.queue_index < len(self.queue))
+                else list(range(len(self.queue)))
+            )
+            candidates = [i for i in pool if i != self.queue_index] or pool
+            self._play_queue_index(random.choice(candidates))
+            return
+
+        if self.repeat_mode == "album" and 0 <= self.queue_index < len(self.queue):
+            alb_indices = self._album_indices_in_queue(self.queue[self.queue_index])
+            if self.queue_index in alb_indices:
+                pos = alb_indices.index(self.queue_index)
+                next_pos = (pos + 1) % len(alb_indices)
+                self._play_queue_index(alb_indices[next_pos])
+                return
+
+        if self.queue_index + 1 < len(self.queue):
             self._play_queue_index(self.queue_index + 1)
 
     def play_previous(self):
-        if self.queue and self.queue_index > 0:
+        if not self.queue:
+            return
+        if self.repeat_mode == "album" and 0 <= self.queue_index < len(self.queue):
+            alb_indices = self._album_indices_in_queue(self.queue[self.queue_index])
+            if self.queue_index in alb_indices:
+                pos = alb_indices.index(self.queue_index)
+                prev_pos = (pos - 1) % len(alb_indices)
+                self._play_queue_index(alb_indices[prev_pos])
+                return
+        if self.queue_index > 0:
             self._play_queue_index(self.queue_index - 1)
 
     def _update_now_playing_card(self, track: Track):
@@ -1095,7 +1195,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.settings.set_double("volume", val)
 
     def _on_track_ended(self, _player):
-        self.play_next()
+        self.play_next(auto_advance=True)
 
     def _on_close_request(self, *_args):
         w, h = self.get_default_size()

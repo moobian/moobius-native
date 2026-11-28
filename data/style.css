@@ -45,6 +45,10 @@
   border-bottom: 1px solid @borders;
 }
 
+.nav-arrows-box {
+  margin-left: 2px;
+}
+
 .nav-history-btn {
   min-height: 28px;
   min-width: 28px;
@@ -110,6 +114,7 @@ columnview listview > row.playing-row:selected {
 
 columnview header button {
   background-color: @headerbar_bg_color;
+  color: alpha(@headerbar_fg_color, 0.85);
   box-shadow: none;
   border-bottom: none;
   font-weight: 600;
@@ -118,6 +123,16 @@ columnview header button {
   padding-bottom: 1px;
   border-left: none;
   border-right: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+columnview header button:hover {
+  background-color: shade(@headerbar_bg_color, 1.12);
+  color: shade(@headerbar_fg_color, 1.25);
+}
+
+columnview header button:hover label {
+  color: shade(@headerbar_fg_color, 1.25);
 }
 
 .sort-indicator-icon {
@@ -128,6 +143,18 @@ columnview header button {
   border-top: 1px solid @borders;
   background-color: @headerbar_bg_color;
   padding: 8px 16px;
+}
+
+.transport-mode-btn {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.transport-mode-btn:checked {
+  background-color: alpha(@accent_bg_color, 0.22);
+  color: @accent_bg_color;
 }
 
 .pill-badge {

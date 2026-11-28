@@ -10,8 +10,8 @@
       <summary>Default window height</summary>
     </key>
     <key name="sort-field" type="s">
-      <default>'title'</default>
-      <summary>Sort field (title, album, artist, genre, year, duration, track_num, bitrate)</summary>
+      <default>'artist_chronological'</default>
+      <summary>Sort field (artist_chronological, title, album, artist, genre, year, duration, track_num, bitrate)</summary>
     </key>
     <key name="sort-ascending" type="b">
       <default>true</default>
