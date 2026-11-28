@@ -13,8 +13,8 @@
     </p>
     <ul>
       <li>Nautilus-authentic pathbar, sidebar navigation, and Adwaita Light/Dark styling</li>
-      <li>Columnar List View with resizable and reorderable columns (Artist, Title, Album, Genre, Year, Duration, Track Number, Bit Rate)</li>
-      <li>High-Density Compact List View and Grid View</li>
+      <li>Clean text-only List View with sticky sortable, resizable, and reorderable columns (Artist, Title, Album, Genre, Year, Duration, Track Number, Bit Rate)</li>
+      <li>Album cover Grid View</li>
       <li>Live Now Playing album art card directly beneath Play Queue in the sidebar</li>
       <li>Offline ID3v1/ID3v2 metadata and embedded cover art extraction</li>
     </ul>
@@ -24,9 +24,9 @@
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="1.0.0" date="2026-11-24">
+    <release version="1.0.0" date="2026-11-27">
       <description>
-        <p>GNOME 50 release with GtkColumnView resizable/reorderable columns, Compact List, and Grid views.</p>
+        <p>GNOME 50 release with sticky GtkColumnView sorting headers, text-only List View, and Grid View.</p>
       </description>
     </release>
   </releases>

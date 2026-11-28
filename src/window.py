@@ -36,7 +36,6 @@ class RowItem(GObject.Object):
         duration_text: str = "",
         track_num_text: str = "",
         bitrate_text: str = "",
-        index_text: str = "",
         is_folder: bool = False,
         item_index: int = -1,
         track: Optional[Track] = None,
@@ -50,7 +49,6 @@ class RowItem(GObject.Object):
         self.duration_text = duration_text
         self.track_num_text = track_num_text
         self.bitrate_text = bitrate_text
-        self.index_text = index_text
         self.is_folder = is_folder
         self.item_index = item_index
         self.track = track
@@ -74,7 +72,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         self.section = "songs"
         self.filter_value: Optional[str] = None
-        self.view_mode = self.settings.get_string("view-mode")  # list | compact | grid
+        saved_mode = self.settings.get_string("view-mode")
+        self.view_mode = saved_mode if saved_mode in ("list", "grid") else "list"
         self.sort_field = self.settings.get_string("sort-field")
         self.sort_asc = self.settings.get_boolean("sort-ascending")
         self.search_query = ""
@@ -202,19 +201,17 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.search_btn.connect("toggled", self._on_search_toggled)
         content_header.pack_end(self.search_btn)
 
+        # 2-Mode View Switcher: List View (Ctrl+1) and Grid View (Ctrl+2)
         view_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         view_box.add_css_class("linked")
 
         self.btn_list = Gtk.ToggleButton(icon_name="view-list-symbolic", tooltip_text="List View (Ctrl+1)")
-        self.btn_compact = Gtk.ToggleButton(icon_name="view-list-compact-symbolic", tooltip_text="Compact List View (Ctrl+2)")
-        self.btn_grid = Gtk.ToggleButton(icon_name="view-grid-symbolic", tooltip_text="Grid View (Ctrl+3)")
+        self.btn_grid = Gtk.ToggleButton(icon_name="view-grid-symbolic", tooltip_text="Grid View (Ctrl+2)")
 
         self.btn_list.connect("toggled", lambda b: self._set_view_mode("list") if b.get_active() else None)
-        self.btn_compact.connect("toggled", lambda b: self._set_view_mode("compact") if b.get_active() else None)
         self.btn_grid.connect("toggled", lambda b: self._set_view_mode("grid") if b.get_active() else None)
 
         view_box.append(self.btn_list)
-        view_box.append(self.btn_compact)
         view_box.append(self.btn_grid)
         content_header.pack_end(view_box)
 
@@ -245,7 +242,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.model = Gio.ListStore.new(RowItem)
         self.selection_model = Gtk.SingleSelection.new(self.model)
 
-        # 1) Standard List View: Gtk.ColumnView with expandable (resizable) & movable (reorderable) columns
+        # 1) List View: Gtk.ColumnView directly inside Gtk.ScrolledWindow
+        # Because Gtk.ColumnView implements Gtk.Scrollable natively, its column header bar remains pinned/visible while scrolling!
         self.column_view = Gtk.ColumnView.new(self.selection_model)
         self.column_view.set_reorderable(True)
         self.column_view.set_show_column_separators(True)
@@ -253,19 +251,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.column_view.connect("activate", self._on_list_activate)
         self._build_columns()
 
-        # Connect ColumnView header sorter so clicking any column header sorts by that column
         sorter = self.column_view.get_sorter()
         if sorter:
             sorter.connect("changed", self._on_column_sorter_changed)
 
-        # 2) Compact List View: Virtualized Gtk.ListView
-        self.compact_factory = Gtk.SignalListItemFactory()
-        self.compact_factory.connect("setup", self._on_compact_setup)
-        self.compact_factory.connect("bind", self._on_compact_bind)
-        self.compact_view = Gtk.ListView.new(self.selection_model, self.compact_factory)
-        self.compact_view.connect("activate", self._on_list_activate)
+        self.list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.list_scrolled.set_child(self.column_view)
 
-        # 3) Grid View: Virtualized Gtk.GridView
+        # 2) Grid View: Gtk.GridView directly inside its own Gtk.ScrolledWindow
         self.grid_factory = Gtk.SignalListItemFactory()
         self.grid_factory.connect("setup", self._on_grid_setup)
         self.grid_factory.connect("bind", self._on_grid_bind)
@@ -274,14 +267,13 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.grid_view.set_min_columns(2)
         self.grid_view.connect("activate", self._on_list_activate)
 
-        self.content_stack = Gtk.Stack()
-        self.content_stack.add_named(self.column_view, "list")
-        self.content_stack.add_named(self.compact_view, "compact")
-        self.content_stack.add_named(self.grid_view, "grid")
+        self.grid_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.grid_scrolled.set_child(self.grid_view)
 
-        self.scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
-        self.scrolled.set_child(self.content_stack)
-        content_toolbar.set_content(self.scrolled)
+        self.content_stack = Gtk.Stack()
+        self.content_stack.add_named(self.list_scrolled, "list")
+        self.content_stack.add_named(self.grid_scrolled, "grid")
+        content_toolbar.set_content(self.content_stack)
 
         # --- BOTTOM TRANSPORT BAR ---
         transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -357,7 +349,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
             col.set_expand(can_expand)
             col.set_fixed_width(saved_widths.get(col_id, default_w))
 
-            # Attach CustomSorter so clicking column header sorts natively
             col_sorter = Gtk.CustomSorter.new(self._make_column_cmp(col_id))
             col.set_sorter(col_sorter)
 
@@ -433,16 +424,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
         box.set_margin_end(6)
 
         if col_id == "title":
-            pic = Gtk.Picture()
-            pic.set_size_request(26, 26)
-            pic.set_content_fit(Gtk.ContentFit.COVER)
-            icon = Gtk.Image()
+            # Folder icon only shown when browsing Albums/Artists/Years folder groups; zero album art in List View
+            folder_icon = Gtk.Image.new_from_icon_name("folder-music-symbolic")
+            folder_icon.set_pixel_size(18)
             lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
-            box.append(pic)
-            box.append(icon)
+            box.append(folder_icon)
             box.append(lbl)
             list_item.set_child(box)
-            list_item._cell = (pic, icon, lbl)
+            list_item._cell = (folder_icon, lbl)
         else:
             right_align = col_id in ("year", "duration", "track_num", "bitrate")
             lbl = Gtk.Label(xalign=1.0 if right_align else 0.0, hexpand=True, ellipsize=3)
@@ -457,25 +446,9 @@ class MoobiusWindow(Adw.ApplicationWindow):
     def _on_col_bind(self, _factory, list_item, col_id: str):
         item: RowItem = list_item.get_item()
         if col_id == "title":
-            pic, icon, lbl = list_item._cell
+            folder_icon, lbl = list_item._cell
+            folder_icon.set_visible(item.is_folder)
             lbl.set_label(item.title)
-            if item.is_folder:
-                pic.set_visible(False)
-                icon.set_visible(True)
-                icon.set_from_icon_name("folder-music-symbolic")
-                icon.set_pixel_size(22)
-                return
-            tex = get_cover_texture(item.track.path, 26) if (item.track and item.track.has_cover) else None
-            if tex:
-                pic.set_paintable(tex)
-                pic.set_visible(True)
-                icon.set_visible(False)
-            else:
-                pic.set_paintable(None)
-                pic.set_visible(False)
-                icon.set_visible(True)
-                icon.set_from_icon_name("audio-x-generic-symbolic")
-                icon.set_pixel_size(18)
             return
 
         lbl: Gtk.Label = list_item._cell
@@ -489,77 +462,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
             "bitrate": item.bitrate_text,
         }
         lbl.set_label(val_map.get(col_id, ""))
-
-    def _on_compact_setup(self, _factory, list_item):
-        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        hbox.add_css_class("compact-row")
-        hbox.set_margin_start(14)
-        hbox.set_margin_end(14)
-
-        idx_lbl = Gtk.Label(width_chars=3, xalign=1, css_classes=["dim-label", "numeric"])
-        pic = Gtk.Picture()
-        pic.set_size_request(20, 20)
-        pic.set_content_fit(Gtk.ContentFit.COVER)
-        icon = Gtk.Image()
-
-        title_lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
-        artist_lbl = Gtk.Label(xalign=0, width_chars=18, ellipsize=3, css_classes=["dim-label"])
-        album_lbl = Gtk.Label(xalign=0, width_chars=18, ellipsize=3, css_classes=["dim-label"])
-        badge_lbl = Gtk.Label(css_classes=["pill-badge"])
-        dur_lbl = Gtk.Label(width_chars=5, xalign=1, css_classes=["dim-label", "numeric"])
-
-        hbox.append(idx_lbl)
-        hbox.append(pic)
-        hbox.append(icon)
-        hbox.append(title_lbl)
-        hbox.append(artist_lbl)
-        hbox.append(album_lbl)
-        hbox.append(badge_lbl)
-        hbox.append(dur_lbl)
-
-        list_item.set_child(hbox)
-        list_item._widgets = (idx_lbl, pic, icon, title_lbl, artist_lbl, album_lbl, badge_lbl, dur_lbl)
-
-    def _on_compact_bind(self, _factory, list_item):
-        item: RowItem = list_item.get_item()
-        idx_lbl, pic, icon, title_lbl, artist_lbl, album_lbl, badge_lbl, dur_lbl = list_item._widgets
-        title_lbl.set_label(item.title)
-
-        if item.is_folder:
-            idx_lbl.set_visible(False)
-            pic.set_visible(False)
-            icon.set_visible(True)
-            icon.set_from_icon_name("folder-music-symbolic")
-            icon.set_pixel_size(18)
-            artist_lbl.set_visible(False)
-            album_lbl.set_visible(False)
-            badge_lbl.set_label(item.year_text)
-            badge_lbl.set_visible(bool(item.year_text))
-            dur_lbl.set_visible(False)
-            return
-
-        idx_lbl.set_visible(True)
-        idx_lbl.set_label(item.index_text)
-        artist_lbl.set_visible(True)
-        artist_lbl.set_label(item.artist)
-        album_lbl.set_visible(True)
-        album_lbl.set_label(item.album)
-        badge_lbl.set_label(item.year_text)
-        badge_lbl.set_visible(bool(item.year_text))
-        dur_lbl.set_visible(True)
-        dur_lbl.set_label(item.duration_text)
-
-        tex = get_cover_texture(item.track.path, 20) if (item.track and item.track.has_cover) else None
-        if tex:
-            pic.set_paintable(tex)
-            pic.set_visible(True)
-            icon.set_visible(False)
-        else:
-            pic.set_paintable(None)
-            pic.set_visible(False)
-            icon.set_visible(True)
-            icon.set_from_icon_name("audio-x-generic-symbolic")
-            icon.set_pixel_size(16)
 
     def _on_grid_setup(self, _factory, list_item):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -632,9 +534,19 @@ class MoobiusWindow(Adw.ApplicationWindow):
         rev_act.connect("activate", lambda *_: self._toggle_sort_order())
         self.add_action(rev_act)
 
+        view_list_act = Gio.SimpleAction.new("view-list", None)
+        view_list_act.connect("activate", lambda *_: self._set_view_mode("list"))
+        self.add_action(view_list_act)
+
+        view_grid_act = Gio.SimpleAction.new("view-grid", None)
+        view_grid_act.connect("activate", lambda *_: self._set_view_mode("grid"))
+        self.add_action(view_grid_act)
+
         app = self.get_application()
         if app:
             app.set_accels_for_action("win.open-files", ["<Primary>o"])
+            app.set_accels_for_action("win.view-list", ["<Primary>1"])
+            app.set_accels_for_action("win.view-grid", ["<Primary>2"])
 
     def _load_initial_library(self):
         saved = list(self.settings.get_strv("music-folders"))
@@ -706,6 +618,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self._refresh_view()
 
     def _set_view_mode(self, mode: str):
+        if mode not in ("list", "grid"):
+            mode = "list"
         self.view_mode = mode
         self.settings.set_string("view-mode", mode)
         self._sync_view_buttons()
@@ -713,7 +627,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
     def _sync_view_buttons(self):
         self.btn_list.set_active(self.view_mode == "list")
-        self.btn_compact.set_active(self.view_mode == "compact")
         self.btn_grid.set_active(self.view_mode == "grid")
 
     def _on_sort_action(self, _action, param):
@@ -776,7 +689,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
     def _refresh_view(self):
         self._rebuild_pathbar()
-        self.content_stack.set_visible_child_name(self.view_mode if self.view_mode in ("list", "compact", "grid") else "list")
+        self.content_stack.set_visible_child_name(self.view_mode)
         row_items: List[RowItem] = []
 
         if self.section in ("albums", "artists", "years") and self.filter_value is None:
@@ -823,7 +736,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
                         duration_text=format_time(track.duration),
                         track_num_text=str(track.track_num) if track.track_num else "",
                         bitrate_text=f"{track.bitrate} kbps" if track.bitrate else "",
-                        index_text=str(idx + 1),
                         is_folder=False,
                         item_index=idx,
                         track=track,

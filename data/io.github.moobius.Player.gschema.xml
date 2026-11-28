@@ -11,7 +11,7 @@
     </key>
     <key name="view-mode" type="s">
       <default>'list'</default>
-      <summary>Active view mode (list, compact, grid)</summary>
+      <summary>Active view mode (list, grid)</summary>
     </key>
     <key name="sort-field" type="s">
       <default>'title'</default>
@@ -34,7 +34,7 @@
       <summary>Saved order of List View columns</summary>
     </key>
     <key name="column-widths" type="a{si}">
-      <default>{'artist': 170, 'title': 230, 'album': 180, 'genre': 120, 'year': 75, 'duration': 85, 'track_num': 75, 'bitrate': 95}</default>
+      <default>{'artist': 170, 'title': 230, 'album': 180, 'genre': 120, 'year': 75, 'duration': 85, 'track_num': 95, 'bitrate': 95}</default>
       <summary>Saved widths of List View columns</summary>
     </key>
   </schema>
