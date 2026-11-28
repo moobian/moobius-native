@@ -22,11 +22,11 @@ def format_time(sec: float) -> str:
 
 def format_track_number(track: Track) -> str:
     if track.track_num > 0 and track.total_tracks > 0:
-        return f"{track.track_num}/{track.total_tracks}"
+        return f"{track.track_num} / {track.total_tracks}"
     if track.track_num > 0:
         return str(track.track_num)
     if track.total_tracks > 0:
-        return f"0/{track.total_tracks}"
+        return f"0 / {track.total_tracks}"
     return ""
 
 
@@ -37,7 +37,7 @@ COLUMN_DEFS = [
     ("genre", "Genre", 115, True),
     ("year", "Year", 70, False),
     ("duration", "Duration", 80, False),
-    ("track_num", "Track Number", 95, False),
+    ("track_num", "Track", 95, False),
     ("bitrate", "Bit Rate", 90, False),
 ]
 
@@ -248,15 +248,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_header.add_css_class("main-content-headerbar")
         content_header.set_centering_policy(Adw.CenteringPolicy.LOOSE)
 
-        # Left-aligned header container: pathbar + expanding search bar + column/sort controls
+        # Left-aligned header container: expanding search bar + column/sort controls (no category title left of search)
         header_left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, hexpand=True)
         header_left_box.set_halign(Gtk.Align.FILL)
 
-        self.pathbar_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        self.pathbar_box.add_css_class("pathbar-box")
-        header_left_box.append(self.pathbar_box)
-
-        # Nautilus-style inline search entry taking most of the horizontal space
+        # Nautilus-style inline search entry expanding across remaining horizontal space
         self.search_entry = Gtk.SearchEntry(placeholder_text="Search Library", hexpand=True)
         self.search_entry.add_css_class("nautilus-search-entry")
         self.search_entry.set_halign(Gtk.Align.FILL)
@@ -283,7 +279,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sort_menu.append("Genre", "win.sort::genre")
         sort_menu.append("Year", "win.sort::year")
         sort_menu.append("Duration", "win.sort::duration")
-        sort_menu.append("Track Number", "win.sort::track_num")
+        sort_menu.append("Track", "win.sort::track_num")
         sort_menu.append("Bit Rate", "win.sort::bitrate")
         sort_menu.append("Reverse Order", "win.sort-reverse")
         sort_btn.set_menu_model(sort_menu)
@@ -322,6 +318,17 @@ class MoobiusWindow(Adw.ApplicationWindow):
         header_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         header_click.connect("pressed", self._on_column_view_right_click)
         self.column_view.add_controller(header_click)
+
+        # Horizontal drag gesture on column headers to smoothly reposition columns
+        header_drag = Gtk.GestureDrag.new()
+        header_drag.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        header_drag.connect("drag-begin", self._on_col_drag_begin)
+        header_drag.connect("drag-update", self._on_col_drag_update)
+        header_drag.connect("drag-end", self._on_col_drag_end)
+        self.column_view.add_controller(header_drag)
+        self._drag_col: Optional[Gtk.ColumnViewColumn] = None
+        self._drag_start_x: float = 0.0
+        self._drag_last_step: int = 0
 
         self.list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         self.list_scrolled.add_css_class("list-scrolled-window")
@@ -839,6 +846,73 @@ class MoobiusWindow(Adw.ApplicationWindow):
         }.get(self.sort_field, lambda t: t._title_key)
         return sorted(items, key=key_fn, reverse=not self.sort_asc)
 
+    def _find_header_button_at(self, x: float, y: float) -> Optional[Tuple[int, Gtk.ColumnViewColumn]]:
+        if y > 36:
+            return None
+        child = self.column_view.get_first_child()
+        while child is not None:
+            if child.get_css_name() == "header":
+                btn = child.get_first_child()
+                vis_idx = 0
+                while btn is not None:
+                    if isinstance(btn, Gtk.Button) and btn.get_visible():
+                        ok, rect = btn.compute_bounds(self.column_view)
+                        if ok and rect.get_x() <= x <= rect.get_x() + rect.get_width():
+                            # Map visible header index to model column index
+                            cols = self.column_view.get_columns()
+                            seen_vis = 0
+                            for i in range(cols.get_n_items()):
+                                c = cols.get_item(i)
+                                if c.get_visible():
+                                    if seen_vis == vis_idx:
+                                        return (i, c)
+                                    seen_vis += 1
+                        vis_idx += 1
+                    btn = btn.get_next_sibling()
+            child = child.get_next_sibling()
+        return None
+
+    def _on_col_drag_begin(self, gesture, start_x: float, start_y: float):
+        found = self._find_header_button_at(start_x, start_y)
+        if found is not None:
+            _idx, col = found
+            self._drag_col = col
+            self._drag_start_x = start_x
+            self._drag_last_step = 0
+        else:
+            self._drag_col = None
+
+    def _on_col_drag_update(self, _gesture, offset_x: float, _offset_y: float):
+        if self._drag_col is None:
+            return
+        col_w = max(40, self._drag_col.get_fixed_width())
+        step = int(offset_x / (col_w * 0.65))
+        if step == self._drag_last_step:
+            return
+        delta = step - self._drag_last_step
+        self._drag_last_step = step
+
+        cols = self.column_view.get_columns()
+        n = cols.get_n_items()
+        cur_idx = -1
+        for i in range(n):
+            if cols.get_item(i) is self._drag_col:
+                cur_idx = i
+                break
+        if cur_idx < 0:
+            return
+        target_idx = max(0, min(n - 1, cur_idx + delta))
+        if target_idx != cur_idx:
+            self.column_view.remove_column(self._drag_col)
+            self.column_view.insert_column(target_idx, self._drag_col)
+            self._save_column_order()
+
+    def _on_col_drag_end(self, _gesture, _offset_x: float, _offset_y: float):
+        self._drag_col = None
+        self._drag_start_x = 0.0
+        self._drag_last_step = 0
+        self._save_column_order()
+
     def _rebuild_pathbar(self):
         while child := self.pathbar_box.get_first_child():
             self.pathbar_box.remove(child)
@@ -859,7 +933,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.pathbar_box.append(Gtk.Button(label=self.filter_value, css_classes=["flat"]))
 
     def _refresh_view(self):
-        self._rebuild_pathbar()
         row_items: List[RowItem] = []
 
         if self.section in ("albums", "artists", "years") and self.filter_value is None:
