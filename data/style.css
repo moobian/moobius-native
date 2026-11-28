@@ -1,4 +1,4 @@
-/* Moobius GNOME 50 / Libadwaita 1.9 Nautilus-inspired styling (v1 colour palette + ultra-compact rows) */
+/* Moobius GNOME 50 / Libadwaita 1.9 Nautilus-inspired styling */
 
 .nautilus-sidebar {
   background-color: @sidebar_bg_color;
@@ -10,12 +10,16 @@
   min-height: 34px;
 }
 
+.sidebar-separator {
+  margin: 4px 10px;
+}
+
 .now-playing-sidebar-card {
   background-color: alpha(@card_bg_color, 0.85);
   border: 1px solid @borders;
   border-radius: 12px;
   padding: 10px;
-  margin: 8px 10px 10px 10px;
+  margin: 6px 10px 10px 10px;
   transition: background-color 150ms ease;
 }
 
@@ -32,6 +36,21 @@
   background-color: alpha(@headerbar_fg_color, 0.07);
   border-radius: 8px;
   padding: 2px 6px;
+}
+
+.nautilus-search-entry {
+  min-height: 28px;
+  border-radius: 999px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+columnview,
+columnview listview,
+columnview listview > row,
+columnview listview > row > cell {
+  border-left: none;
+  border-right: none;
 }
 
 columnview listview > row {
@@ -65,6 +84,12 @@ columnview header button {
   min-height: 26px;
   padding-top: 1px;
   padding-bottom: 1px;
+  border-left: none;
+  border-right: none;
+}
+
+.sort-indicator-icon {
+  color: @accent_bg_color;
 }
 
 .player-transport-bar {

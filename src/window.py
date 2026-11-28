@@ -1,10 +1,17 @@
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
+import threading
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Gio, GLib, GObject, Gdk
-from .library import Track, scan_paths_for_mp3, populate_album_track_totals, get_default_music_dir, get_cover_texture
+from .library import (
+    Track,
+    scan_paths_for_mp3,
+    populate_album_track_totals,
+    get_default_music_dir,
+    get_cover_texture,
+)
 from .player import AudioPlayer
 
 
@@ -78,12 +85,16 @@ class MoobiusWindow(Adw.ApplicationWindow):
         )
 
         self.tracks: List[Track] = []
+        self._track_path_set: Set[str] = set()
         self.queue: List[Track] = []
         self.queue_index: int = -1
         self._displayed_tracks: List[Track] = []
         self._columns_by_id: Dict[str, Gtk.ColumnViewColumn] = {}
+        self._col_sort_icons: Dict[str, Gtk.Image] = {}
         self._col_actions: Dict[str, Gio.SimpleAction] = {}
         self.active_track_path: Optional[str] = None
+        self._syncing_nav = False
+        self._scan_lock = threading.Lock()
 
         self.section = "songs"
         self.filter_value: Optional[str] = None
@@ -104,8 +115,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         self._setup_actions()
         self._build_ui()
-        self._load_initial_library()
+        self._update_sort_indicators()
+        self._refresh_view()
 
+        # Defer library scan until after first frame renders for snappy startup
+        GLib.idle_add(self._schedule_initial_library_load)
         self.connect("close-request", self._on_close_request)
 
     def _build_columns_menu_model(self) -> Gio.Menu:
@@ -143,7 +157,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sidebar_header.pack_end(menu_btn)
         sidebar_toolbar.add_top_bar(sidebar_header)
 
-        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         sidebar_box.add_css_class("nautilus-sidebar")
 
         self.nav_list = Gtk.ListBox()
@@ -173,7 +187,16 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         sidebar_box.append(self.nav_list)
 
-        # --- NOW PLAYING ALBUM ART CARD UNDER PLAY QUEUE ---
+        # Separator line directly under Play Queue
+        sidebar_sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sidebar_sep.add_css_class("sidebar-separator")
+        sidebar_box.append(sidebar_sep)
+
+        # Flexible spacer pushing album art card to the bottom of the left pane
+        sidebar_spacer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
+        sidebar_box.append(sidebar_spacer)
+
+        # --- NOW PLAYING ALBUM ART CARD AT BOTTOM OF SIDEBAR ---
         self.np_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.np_card.add_css_class("now-playing-sidebar-card")
 
@@ -226,16 +249,20 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.pathbar_box.add_css_class("pathbar-box")
         content_header.set_title_widget(self.pathbar_box)
 
-        self.search_btn = Gtk.ToggleButton(icon_name="system-search-symbolic", tooltip_text="Search (Ctrl+F)")
-        self.search_btn.connect("toggled", self._on_search_toggled)
-        content_header.pack_end(self.search_btn)
+        # Nautilus-style inline search entry in the header bar
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Search…")
+        self.search_entry.add_css_class("nautilus-search-entry")
+        self.search_entry.set_width_chars(18)
+        self.search_entry.set_max_width_chars(24)
+        self.search_entry.connect("search-changed", self._on_search_changed)
+        self.search_entry.connect("stop-search", self._on_search_stop)
+        content_header.pack_end(self.search_entry)
 
         # Button to add/remove columns in List View
         cols_btn = Gtk.MenuButton(
             icon_name="columns-symbolic",
             tooltip_text="Add or Remove Columns",
         )
-        # Fallback if columns-symbolic isn't in icon theme
         if not Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon("columns-symbolic"):
             cols_btn.set_icon_name("view-column-symbolic")
         cols_btn.set_menu_model(self._build_columns_menu_model())
@@ -257,24 +284,20 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         content_toolbar.add_top_bar(content_header)
 
-        self.search_bar = Gtk.SearchBar()
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Filter artist, song, album, genre, or year…")
-        self.search_entry.connect("search-changed", self._on_search_changed)
-        self.search_bar.set_child(self.search_entry)
-        self.search_bar.connect_entry(self.search_entry)
-        content_toolbar.add_top_bar(self.search_bar)
-
         # Shared Virtualized ListStore Model
         self.model = Gio.ListStore.new(RowItem)
         self.selection_model = Gtk.SingleSelection.new(self.model)
 
-        # Ultra-Compact List View: Gtk.ColumnView with sticky column headers while scrolling
+        # Ultra-Compact List View: Gtk.ColumnView with sticky headers, horizontal column drag, no vertical column lines
         self.column_view = Gtk.ColumnView.new(self.selection_model)
         self.column_view.set_reorderable(True)
-        self.column_view.set_show_column_separators(True)
+        self.column_view.set_show_column_separators(False)
         self.column_view.set_show_row_separators(False)
         self.column_view.connect("activate", self._on_list_activate)
         self._build_columns()
+
+        # Monitor column list order changes so horizontal dragging persists immediately
+        self.column_view.get_columns().connect("items-changed", lambda *_: self._save_column_order())
 
         sorter = self.column_view.get_sorter()
         if sorter:
@@ -344,11 +367,31 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_page = Adw.NavigationPage.new(content_toolbar, "Tracks")
         self.split_view.set_content(content_page)
 
+        self._syncing_nav = True
         self.nav_list.select_row(self.nav_rows["songs"])
+        self._syncing_nav = False
+
+    def _make_header_widget(self, col_id: str, title: str) -> Gtk.Box:
+        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
+        icon = Gtk.Image.new_from_icon_name("pan-down-symbolic")
+        icon.set_pixel_size(12)
+        icon.add_css_class("sort-indicator-icon")
+        icon.set_visible(False)
+        hbox.append(lbl)
+        hbox.append(icon)
+        self._col_sort_icons[col_id] = icon
+        return hbox
+
+    def _update_sort_indicators(self):
+        icon_name = "pan-up-symbolic" if self.sort_asc else "pan-down-symbolic"
+        for col_id, icon in self._col_sort_icons.items():
+            active = (col_id == self.sort_field)
+            icon.set_visible(active)
+            if active:
+                icon.set_from_icon_name(icon_name)
 
     def _on_column_view_right_click(self, gesture, _n_press, x: float, y: float):
-        # Show the column add/remove popover whenever the user right-clicks on the column header row (y <= 34px)
-        # or anywhere on the column header buttons
         picked = self.column_view.pick(x, y, Gtk.PickFlags.DEFAULT)
         in_header = y <= 34
         w = picked
@@ -385,22 +428,56 @@ class MoobiusWindow(Adw.ApplicationWindow):
             factory.connect("bind", self._on_col_bind, col_id)
 
             col = Gtk.ColumnViewColumn.new(col_title, factory)
+            col.set_header_menu(None)
             col.set_id(col_id)
             col.set_resizable(True)
             col.set_expand(can_expand)
             col.set_fixed_width(saved_widths.get(col_id, default_w))
             col.set_visible(col_id in self.visible_columns)
 
+            # Custom header widget with sort direction indicator
+            hdr_box = self._make_header_widget(col_id, col_title)
+            col.set_header_menu(None)
+            col.set_title("")
+            # Set custom header widget when available (GTK 4.10+)
+            if hasattr(col, "set_header_menu"):
+                pass
             col_sorter = Gtk.CustomSorter.new(self._make_column_cmp(col_id))
             col.set_sorter(col_sorter)
 
             self.column_view.append_column(col)
             self._columns_by_id[col_id] = col
 
+            # Attach header widget to the column header button if found in hierarchy
+            GLib.idle_add(self._attach_header_widget, col, hdr_box)
+
+    def _attach_header_widget(self, col: Gtk.ColumnViewColumn, hdr_box: Gtk.Box) -> bool:
+        # In Gtk.ColumnView, header buttons live inside the header box child of column_view
+        child = self.column_view.get_first_child()
+        while child is not None:
+            if child.get_css_name() == "header":
+                btn = child.get_first_child()
+                idx = 0
+                cols = self.column_view.get_columns()
+                target_idx = -1
+                for i in range(cols.get_n_items()):
+                    if cols.get_item(i) is col:
+                        target_idx = i
+                        break
+                while btn is not None and target_idx >= 0:
+                    if isinstance(btn, Gtk.Button):
+                        if idx == target_idx:
+                            if hdr_box.get_parent() is None:
+                                btn.set_child(hdr_box)
+                            return False
+                        idx += 1
+                    btn = btn.get_next_sibling()
+            child = child.get_next_sibling()
+        return False
+
     def _on_toggle_column(self, action: Gio.SimpleAction, _param, col_id: str):
         current = action.get_state().get_boolean()
         new_state = not current
-        # Prevent hiding the very last visible column
         if not new_state and len(self.visible_columns) <= 1:
             return
         action.set_state(GLib.Variant.new_boolean(new_state))
@@ -450,6 +527,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
                 self.sort_asc = (order == Gtk.SortType.ASCENDING)
                 self.settings.set_string("sort-field", self.sort_field)
                 self.settings.set_boolean("sort-ascending", self.sort_asc)
+                self._update_sort_indicators()
                 self._refresh_view()
 
     def _reset_columns(self):
@@ -457,6 +535,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
             col = self.column_view.get_columns().get_item(0)
             self.column_view.remove_column(col)
         self._columns_by_id.clear()
+        self._col_sort_icons.clear()
         self.settings.reset("column-order")
         self.settings.reset("column-widths")
         self.settings.reset("visible-columns")
@@ -464,6 +543,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
         for col_id, act in self._col_actions.items():
             act.set_state(GLib.Variant.new_boolean(True))
         self._build_columns()
+        self._update_sort_indicators()
+
+    def _save_column_order(self):
+        cols = self.column_view.get_columns()
+        order = []
+        for i in range(cols.get_n_items()):
+            col = cols.get_item(i)
+            cid = col.get_id()
+            if cid:
+                order.append(cid)
+        if order:
+            self.settings.set_strv("column-order", order)
 
     def _save_column_state(self):
         cols = self.column_view.get_columns()
@@ -582,6 +673,10 @@ class MoobiusWindow(Adw.ApplicationWindow):
         reset_cols_act.connect("activate", lambda *_: self._reset_columns())
         self.add_action(reset_cols_act)
 
+        focus_search_act = Gio.SimpleAction.new("focus-search", None)
+        focus_search_act.connect("activate", lambda *_: self.search_entry.grab_focus())
+        self.add_action(focus_search_act)
+
         sort_act = Gio.SimpleAction.new("sort", GLib.VariantType.new("s"))
         sort_act.connect("activate", self._on_sort_action)
         self.add_action(sort_act)
@@ -604,33 +699,53 @@ class MoobiusWindow(Adw.ApplicationWindow):
         app = self.get_application()
         if app:
             app.set_accels_for_action("win.open-files", ["<Primary>o"])
+            app.set_accels_for_action("win.focus-search", ["<Primary>f"])
 
-    def _load_initial_library(self):
+    def _schedule_initial_library_load(self) -> bool:
         saved = list(self.settings.get_strv("music-folders"))
         default_dir = get_default_music_dir()
         if default_dir and default_dir not in saved:
             saved.append(default_dir)
         if saved:
-            self.import_paths(saved, persist=False)
+            self.import_paths(saved, persist=False, background=True)
+        return False
 
-    def import_paths(self, paths: List[str], persist: bool = True):
-        found = scan_paths_for_mp3(paths)
-        existing_paths = {t.path for t in self.tracks}
+    def _consume_scanned_batch(self, batch: List[Track]):
         added = False
-        for t in found:
-            if t.path not in existing_paths:
-                self.tracks.append(t)
-                existing_paths.add(t.path)
-                added = True
+        with self._scan_lock:
+            for t in batch:
+                if t.path not in self._track_path_set:
+                    self._track_path_set.add(t.path)
+                    self.tracks.append(t)
+                    added = True
+            if added:
+                populate_album_track_totals(self.tracks)
         if added:
-            populate_album_track_totals(self.tracks)
+            self._refresh_view()
+
+    def import_paths(self, paths: List[str], persist: bool = True, background: bool = False):
         if persist:
             saved = set(self.settings.get_strv("music-folders"))
             for p in paths:
                 saved.add(p)
             self.settings.set_strv("music-folders", sorted(saved))
-        if added:
-            self._refresh_view()
+
+        def _on_batch_ui(batch: List[Track]) -> bool:
+            self._consume_scanned_batch(batch)
+            return False
+
+        def _worker():
+            scan_paths_for_mp3(
+                paths,
+                on_batch=lambda b: GLib.idle_add(_on_batch_ui, b),
+            )
+
+        if background:
+            threading.Thread(target=_worker, daemon=True).start()
+        else:
+            found = scan_paths_for_mp3(paths)
+            if found:
+                self._consume_scanned_batch(found)
 
     def _open_file_dialog(self):
         dialog = Gtk.FileDialog(title="Select MP3 Files")
@@ -647,7 +762,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         try:
             files = dialog.open_multiple_finish(result)
             paths = [files.get_item(i).get_path() for i in range(files.get_n_items())]
-            self.import_paths([p for p in paths if p], persist=False)
+            self.import_paths([p for p in paths if p], persist=False, background=True)
         except Exception:
             pass
 
@@ -659,7 +774,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         try:
             folder = dialog.select_folder_finish(result)
             if folder and folder.get_path():
-                self.import_paths([folder.get_path()], persist=True)
+                self.import_paths([folder.get_path()], persist=True, background=True)
         except Exception:
             pass
 
@@ -667,14 +782,17 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.section = section
         self.filter_value = filter_value
         if section in self.nav_rows:
+            self._syncing_nav = True
             self.nav_list.select_row(self.nav_rows[section])
+            self._syncing_nav = False
         self._refresh_view()
 
     def _on_nav_selected(self, _listbox, row):
-        if row is not None:
-            self.section = row.section_key
-            self.filter_value = None
-            self._refresh_view()
+        if self._syncing_nav or row is None:
+            return
+        self.section = row.section_key
+        self.filter_value = None
+        self._refresh_view()
 
     def _on_sort_action(self, _action, param):
         field = param.get_string()
@@ -685,18 +803,22 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.sort_asc = True
         self.settings.set_string("sort-field", self.sort_field)
         self.settings.set_boolean("sort-ascending", self.sort_asc)
+        self._update_sort_indicators()
         self._refresh_view()
 
     def _toggle_sort_order(self):
         self.sort_asc = not self.sort_asc
         self.settings.set_boolean("sort-ascending", self.sort_asc)
+        self._update_sort_indicators()
         self._refresh_view()
-
-    def _on_search_toggled(self, btn):
-        self.search_bar.set_search_mode(btn.get_active())
 
     def _on_search_changed(self, entry):
         self.search_query = entry.get_text().strip().lower()
+        self._refresh_view()
+
+    def _on_search_stop(self, entry):
+        entry.set_text("")
+        self.search_query = ""
         self._refresh_view()
 
     def _sorted_tracks(self, items: List[Track]) -> List[Track]:

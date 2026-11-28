@@ -1,14 +1,18 @@
 from collections import Counter, OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import List, Optional, Tuple
+import json
 import os
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
 
 from gi.repository import Gdk, GdkPixbuf, GLib
 
 try:
+    from mutagen.id3 import ID3
     from mutagen.mp3 import MP3
 except ImportError:
+    ID3 = None
     MP3 = None
 
 MAX_TEXTURE_CACHE = 48
@@ -47,9 +51,67 @@ class Track:
         self._genre_key = (g_low, ar_low, t_low)
         self._year_key = (self.year, al_low, self.track_num)
 
+    def to_cache_dict(self, mtime_ns: int, size: int) -> dict:
+        return {
+            "mtime_ns": mtime_ns,
+            "size": size,
+            "title": self.title,
+            "artist": self.artist,
+            "album": self.album,
+            "genre": self.genre,
+            "year": self.year,
+            "duration": self.duration,
+            "track_num": self.track_num,
+            "total_tracks": self.total_tracks,
+            "bitrate": self.bitrate,
+            "has_cover": self.has_cover,
+        }
+
+    @classmethod
+    def from_cache_dict(cls, path: str, d: dict) -> "Track":
+        return cls(
+            path=path,
+            title=d.get("title", Path(path).stem),
+            artist=d.get("artist", "Unknown Artist"),
+            album=d.get("album", "Unknown Album"),
+            genre=d.get("genre", "Unknown Genre"),
+            year=int(d.get("year", 0)),
+            duration=float(d.get("duration", 0.0)),
+            track_num=int(d.get("track_num", 0)),
+            total_tracks=int(d.get("total_tracks", 0)),
+            bitrate=int(d.get("bitrate", 0)),
+            has_cover=bool(d.get("has_cover", False)),
+        )
+
+
+def _cache_file_path() -> Path:
+    cache_root = GLib.get_user_cache_dir() or os.path.expanduser("~/.cache")
+    return Path(cache_root) / "moobius" / "library_cache.json"
+
+
+def load_metadata_cache() -> Dict[str, dict]:
+    cf = _cache_file_path()
+    try:
+        if cf.is_file():
+            data = json.loads(cf.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+def save_metadata_cache(cache: Dict[str, dict]) -> None:
+    cf = _cache_file_path()
+    try:
+        cf.parent.mkdir(parents=True, exist_ok=True)
+        cf.write_text(json.dumps(cache, separators=(",", ":")), encoding="utf-8")
+    except Exception:
+        pass
+
 
 def get_cover_texture(file_path: str, size: int = 128) -> Optional[Gdk.Texture]:
-    if MP3 is None:
+    if ID3 is None and MP3 is None:
         return None
     cache_key = (file_path, size)
     cached = _texture_cache.get(cache_key)
@@ -58,8 +120,7 @@ def get_cover_texture(file_path: str, size: int = 128) -> Optional[Gdk.Texture]:
         return cached
 
     try:
-        audio = MP3(file_path)
-        tags = audio.tags
+        tags = ID3(file_path, translate=False) if ID3 is not None else MP3(file_path).tags
         if not tags:
             return None
         for frame in tags.values():
@@ -81,9 +142,14 @@ def get_cover_texture(file_path: str, size: int = 128) -> Optional[Gdk.Texture]:
     return None
 
 
-def parse_mp3_file(file_path: str) -> Optional[Track]:
+def parse_mp3_file(file_path: str, st: Optional[os.stat_result] = None) -> Optional[Track]:
     p = Path(file_path)
-    if not p.is_file() or p.suffix.lower() != ".mp3":
+    if st is None:
+        try:
+            st = p.stat()
+        except OSError:
+            return None
+    if not p.suffix.lower() == ".mp3":
         return None
 
     title = p.stem
@@ -136,7 +202,7 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
             pass
 
     return Track(
-        path=str(p.resolve()),
+        path=file_path,
         title=title,
         artist=artist,
         album=album,
@@ -162,29 +228,82 @@ def populate_album_track_totals(tracks: List[Track]) -> None:
                 t.total_tracks = cnt
 
 
-def scan_paths_for_mp3(paths: List[str]) -> List[Track]:
-    tracks: List[Track] = []
+def _collect_mp3_entries(paths: List[str]) -> List[Tuple[str, os.stat_result]]:
+    entries: List[Tuple[str, os.stat_result]] = []
     seen = set()
+
+    def _add_file(fp: str):
+        if fp in seen:
+            return
+        try:
+            st = os.stat(fp)
+            if os.path.isfile(fp) and fp.lower().endswith(".mp3"):
+                seen.add(fp)
+                entries.append((fp, st))
+        except OSError:
+            pass
+
     for raw in paths:
-        p = Path(raw)
-        if p.is_file() and p.suffix.lower() == ".mp3":
-            resolved = str(p.resolve())
-            if resolved not in seen:
-                seen.add(resolved)
-                t = parse_mp3_file(resolved)
+        if not raw:
+            continue
+        if os.path.isfile(raw):
+            _add_file(os.path.abspath(raw))
+        elif os.path.isdir(raw):
+            abs_root = os.path.abspath(raw)
+            for root, _dirs, filenames in os.walk(abs_root):
+                filenames.sort()
+                for fn in filenames:
+                    if fn.lower().endswith(".mp3"):
+                        _add_file(os.path.join(root, fn))
+    return entries
+
+
+def scan_paths_for_mp3(
+    paths: List[str],
+    on_batch: Optional[Callable[[List[Track]], None]] = None,
+) -> List[Track]:
+    entries = _collect_mp3_entries(paths)
+    if not entries:
+        return []
+
+    cache = load_metadata_cache()
+    new_cache: Dict[str, dict] = {}
+    cached_tracks: List[Track] = []
+    to_parse: List[Tuple[str, os.stat_result]] = []
+
+    for fp, st in entries:
+        c = cache.get(fp)
+        if c and c.get("mtime_ns") == st.st_mtime_ns and c.get("size") == st.st_size:
+            cached_tracks.append(Track.from_cache_dict(fp, c))
+            new_cache[fp] = c
+        else:
+            to_parse.append((fp, st))
+
+    tracks: List[Track] = list(cached_tracks)
+    if cached_tracks and on_batch:
+        populate_album_track_totals(cached_tracks)
+        on_batch(cached_tracks)
+
+    if to_parse:
+        workers = min(8, max(2, (os.cpu_count() or 4)))
+        parsed_batch: List[Track] = []
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(parse_mp3_file, fp, st): (fp, st) for fp, st in to_parse}
+            for fut in futures:
+                fp, st = futures[fut]
+                t = fut.result()
                 if t:
                     tracks.append(t)
-        elif p.is_dir():
-            for root, _dirs, filenames in os.walk(p):
-                for fn in sorted(filenames):
-                    if fn.lower().endswith(".mp3"):
-                        full = str((Path(root) / fn).resolve())
-                        if full not in seen:
-                            seen.add(full)
-                            t = parse_mp3_file(full)
-                            if t:
-                                tracks.append(t)
+                    parsed_batch.append(t)
+                    new_cache[fp] = t.to_cache_dict(st.st_mtime_ns, st.st_size)
+                    if len(parsed_batch) >= 64 and on_batch:
+                        on_batch(list(parsed_batch))
+                        parsed_batch.clear()
+        if parsed_batch and on_batch:
+            on_batch(parsed_batch)
+
     populate_album_track_totals(tracks)
+    save_metadata_cache(new_cache)
     return tracks
 
 
