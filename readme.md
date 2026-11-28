@@ -6,11 +6,11 @@
   </tr>
 </table>
 
-**I love GNOME. The consistency, the design. In particular, the Nautilus file manager. I wanted to create a music application which mimicks Nautilus in look and feel.**
+**I love GNOME. The consistency, the design. In particular, the Nautilus file manager. I wanted to create a music application has a Nautilus look and feel, that I would enjoy using.**
 
-I dislike streaming music, preferring an MP3 collection to be old-school and local, with artworks and tags. My usage of iTunes was in list mode, only having album art cards displayed while an album was playing. 
+I dislike music streaming, preferring an MP3 collection to be old-school and local, with artworks and tags. My usage of iTunes was in list mode, only having album art cards displayed while an album was playing, so I designed Moobius to mimic my usage style with my love of GNOME and Nautilus, in a music player that I like and is offline, native and simple.
 
-I designed Moobius to mimick my usage tastes and my love of GNOME and Nautilus, in a music player that's completely offline, native and simple.
+I'm continuing to refine Moobius, but its fully functioning, stable and lean, and I'm enjoying using it as I continue to develop it.
 
 ## Build information
 
@@ -21,18 +21,3 @@ Moobius is built with **Python 3**, **GTK 4**, **Libadwaita 1.9** and **GStreame
 - **View Mode**: List View  with single-line rows, accompanied with song title, artist, album title, release year, track number and track duration columns which can be added and removed.
 - **Now Playing Sidebar Card**: displays the active square album cover, live `Playing` / `Paused` status badge, and track metadata directly underneath **Play Queue**.
 - **100% Offline MP3 Playback & Metadata**: Parses ID3v1/ID3v2 tags and embedded `APIC` album art offline via `mutagen` and plays local `.mp3` files via GStreamer (`playbin`) with scrubbing, previous/next controls, and volume persistence.
-
-## Quick Flatpak Build & Install
-
-```bash
-chmod +x build-aux/flatpak/build-flatpak.sh
-./build-aux/flatpak/build-flatpak.sh
-```
-
-Once installed, run from your GNOME Application Overview or terminal:
-
-```bash
-flatpak run io.github.moobius.Player
-```
-
-See [`docs/BUILDING.md`](docs/BUILDING.md) for manual `flatpak-builder` instructions, sandbox permissions, and native Meson build details.
