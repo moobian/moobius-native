@@ -2,7 +2,8 @@
 
 <table>
   <tr>
-    <td width=100%><img src="./screenshots/moobius-1.1.8.png" width="100%"></td> 
+    <td width=50%><img src="./screenshots/moobius-1.1.8-dark.png" width="100%"></td>
+    <td width=50%><img src="./screenshots/moobius-1.1.8-light.png" width="100%"></td> 
   </tr>
 </table>
 
