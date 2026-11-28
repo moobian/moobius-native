@@ -1,9 +1,9 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Gtk, Adw, Gio, GLib, GObject
+from gi.repository import Gtk, Adw, Gio, GLib, GObject, Gdk
 from .library import Track, scan_paths_for_mp3, populate_album_track_totals, get_default_music_dir, get_cover_texture
 from .player import AudioPlayer
 
@@ -25,7 +25,7 @@ def format_track_number(track: Track) -> str:
 
 COLUMN_DEFS = [
     ("artist", "Artist", 165, True),
-    ("title", "Title", 230, True),
+    ("title", "Song", 230, True),
     ("album", "Album", 175, True),
     ("genre", "Genre", 115, True),
     ("year", "Year", 70, False),
@@ -82,16 +82,19 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.queue_index: int = -1
         self._displayed_tracks: List[Track] = []
         self._columns_by_id: Dict[str, Gtk.ColumnViewColumn] = {}
+        self._col_actions: Dict[str, Gio.SimpleAction] = {}
         self.active_track_path: Optional[str] = None
 
         self.section = "songs"
         self.filter_value: Optional[str] = None
-        saved_mode = self.settings.get_string("view-mode")
-        self.view_mode = saved_mode if saved_mode in ("list", "grid") else "list"
         self.sort_field = self.settings.get_string("sort-field")
         self.sort_asc = self.settings.get_boolean("sort-ascending")
         self.search_query = ""
         self._seeking = False
+
+        valid_ids = {cid for cid, _, _, _ in COLUMN_DEFS}
+        saved_vis = [cid for cid in self.settings.get_strv("visible-columns") if cid in valid_ids]
+        self.visible_columns: Set[str] = set(saved_vis) if saved_vis else set(valid_ids)
 
         self.player = AudioPlayer()
         self.player.set_volume(self.settings.get_double("volume"))
@@ -99,11 +102,23 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.player.connect("position-updated", self._on_player_position)
         self.player.connect("track-ended", self._on_track_ended)
 
+        self._setup_actions()
         self._build_ui()
-        self._setup_shortcuts()
         self._load_initial_library()
 
         self.connect("close-request", self._on_close_request)
+
+    def _build_columns_menu_model(self) -> Gio.Menu:
+        menu = Gio.Menu()
+        col_sec = Gio.Menu()
+        for col_id, col_title, _, _ in COLUMN_DEFS:
+            col_sec.append(col_title, f"win.toggle-col-{col_id}")
+        menu.append_section("Visible Columns", col_sec)
+
+        reset_sec = Gio.Menu()
+        reset_sec.append("Reset Column Layout", "win.reset-columns")
+        menu.append_section(None, reset_sec)
+        return menu
 
     def _build_ui(self):
         self.split_view = Adw.NavigationSplitView()
@@ -128,7 +143,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sidebar_header.pack_end(menu_btn)
         sidebar_toolbar.add_top_bar(sidebar_header)
 
-        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sidebar_box.add_css_class("nautilus-sidebar")
 
         self.nav_list = Gtk.ListBox()
@@ -147,7 +162,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         for key, label_text, icon_name in nav_items:
             row = Gtk.ListBoxRow()
             row.section_key = key
-            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             hbox.set_margin_start(6)
             hbox.set_margin_end(6)
             hbox.append(Gtk.Image.new_from_icon_name(icon_name))
@@ -159,18 +174,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sidebar_box.append(self.nav_list)
 
         # --- NOW PLAYING ALBUM ART CARD UNDER PLAY QUEUE ---
-        self.np_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.np_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.np_card.add_css_class("now-playing-sidebar-card")
 
         art_overlay = Gtk.Overlay()
         self.np_picture = Gtk.Picture()
-        self.np_picture.set_size_request(-1, 160)
+        self.np_picture.set_size_request(-1, 168)
         self.np_picture.set_content_fit(Gtk.ContentFit.COVER)
         self.np_picture.add_css_class("now-playing-art-frame")
         art_overlay.set_child(self.np_picture)
 
         self.np_fallback_icon = Gtk.Image.new_from_icon_name("audio-x-generic-symbolic")
-        self.np_fallback_icon.set_pixel_size(52)
+        self.np_fallback_icon.set_pixel_size(56)
         self.np_fallback_icon.set_opacity(0.45)
         art_overlay.add_overlay(self.np_fallback_icon)
 
@@ -215,23 +230,21 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.search_btn.connect("toggled", self._on_search_toggled)
         content_header.pack_end(self.search_btn)
 
-        view_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        view_box.add_css_class("linked")
-
-        self.btn_list = Gtk.ToggleButton(icon_name="view-list-symbolic", tooltip_text="List View (Ctrl+1)")
-        self.btn_grid = Gtk.ToggleButton(icon_name="view-grid-symbolic", tooltip_text="Grid View (Ctrl+2)")
-
-        self.btn_list.connect("toggled", lambda b: self._set_view_mode("list") if b.get_active() else None)
-        self.btn_grid.connect("toggled", lambda b: self._set_view_mode("grid") if b.get_active() else None)
-
-        view_box.append(self.btn_list)
-        view_box.append(self.btn_grid)
-        content_header.pack_end(view_box)
+        # Button to add/remove columns in List View
+        cols_btn = Gtk.MenuButton(
+            icon_name="columns-symbolic",
+            tooltip_text="Add or Remove Columns",
+        )
+        # Fallback if columns-symbolic isn't in icon theme
+        if not Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon("columns-symbolic"):
+            cols_btn.set_icon_name("view-column-symbolic")
+        cols_btn.set_menu_model(self._build_columns_menu_model())
+        content_header.pack_end(cols_btn)
 
         sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
         sort_menu = Gio.Menu()
         sort_menu.append("Artist", "win.sort::artist")
-        sort_menu.append("Title", "win.sort::title")
+        sort_menu.append("Song", "win.sort::title")
         sort_menu.append("Album", "win.sort::album")
         sort_menu.append("Genre", "win.sort::genre")
         sort_menu.append("Year", "win.sort::year")
@@ -245,7 +258,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_toolbar.add_top_bar(content_header)
 
         self.search_bar = Gtk.SearchBar()
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Filter artist, title, album, genre, or year…")
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Filter artist, song, album, genre, or year…")
         self.search_entry.connect("search-changed", self._on_search_changed)
         self.search_bar.set_child(self.search_entry)
         self.search_bar.connect_entry(self.search_entry)
@@ -255,7 +268,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.model = Gio.ListStore.new(RowItem)
         self.selection_model = Gtk.SingleSelection.new(self.model)
 
-        # 1) Compact List View: Gtk.ColumnView with sticky column headers while scrolling
+        # Ultra-Compact List View: Gtk.ColumnView with sticky column headers while scrolling
         self.column_view = Gtk.ColumnView.new(self.selection_model)
         self.column_view.set_reorderable(True)
         self.column_view.set_show_column_separators(True)
@@ -267,28 +280,23 @@ class MoobiusWindow(Adw.ApplicationWindow):
         if sorter:
             sorter.connect("changed", self._on_column_sorter_changed)
 
+        # Right-click context menu on column headers to add/remove columns
+        self.col_header_popover = Gtk.PopoverMenu.new_from_model(self._build_columns_menu_model())
+        self.col_header_popover.set_parent(self.column_view)
+        self.col_header_popover.set_has_arrow(False)
+
+        header_click = Gtk.GestureClick.new()
+        header_click.set_button(Gdk.BUTTON_SECONDARY)
+        header_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        header_click.connect("pressed", self._on_column_view_right_click)
+        self.column_view.add_controller(header_click)
+
         self.list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         self.list_scrolled.set_child(self.column_view)
-
-        # 2) Grid View: Gtk.GridView inside its own Gtk.ScrolledWindow
-        self.grid_factory = Gtk.SignalListItemFactory()
-        self.grid_factory.connect("setup", self._on_grid_setup)
-        self.grid_factory.connect("bind", self._on_grid_bind)
-        self.grid_view = Gtk.GridView.new(self.selection_model, self.grid_factory)
-        self.grid_view.set_max_columns(6)
-        self.grid_view.set_min_columns(2)
-        self.grid_view.connect("activate", self._on_list_activate)
-
-        self.grid_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
-        self.grid_scrolled.set_child(self.grid_view)
-
-        self.content_stack = Gtk.Stack()
-        self.content_stack.add_named(self.list_scrolled, "list")
-        self.content_stack.add_named(self.grid_scrolled, "grid")
-        content_toolbar.set_content(self.content_stack)
+        content_toolbar.set_content(self.list_scrolled)
 
         # --- BOTTOM TRANSPORT BAR ---
-        transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         transport.add_css_class("player-transport-bar")
 
         controls_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -326,7 +334,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.02)
         self.vol_scale.set_draw_value(False)
-        self.vol_scale.set_size_request(95, -1)
+        self.vol_scale.set_size_request(100, -1)
         self.vol_scale.set_value(self.settings.get_double("volume"))
         self.vol_scale.connect("value-changed", self._on_volume_changed)
         transport.append(self.vol_scale)
@@ -336,8 +344,29 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_page = Adw.NavigationPage.new(content_toolbar, "Tracks")
         self.split_view.set_content(content_page)
 
-        self._sync_view_buttons()
         self.nav_list.select_row(self.nav_rows["songs"])
+
+    def _on_column_view_right_click(self, gesture, _n_press, x: float, y: float):
+        # Show the column add/remove popover whenever the user right-clicks on the column header row (y <= 34px)
+        # or anywhere on the column header buttons
+        picked = self.column_view.pick(x, y, Gtk.PickFlags.DEFAULT)
+        in_header = y <= 34
+        w = picked
+        while w is not None and w != self.column_view:
+            if w.get_css_name() == "header" or isinstance(w, Gtk.Button):
+                in_header = True
+                break
+            w = w.get_parent()
+
+        if in_header:
+            rect = Gdk.Rectangle()
+            rect.x = int(x)
+            rect.y = int(y)
+            rect.width = 1
+            rect.height = 1
+            self.col_header_popover.set_pointing_to(rect)
+            self.col_header_popover.popup()
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
 
     def _build_columns(self):
         saved_order = list(self.settings.get_strv("column-order"))
@@ -360,12 +389,31 @@ class MoobiusWindow(Adw.ApplicationWindow):
             col.set_resizable(True)
             col.set_expand(can_expand)
             col.set_fixed_width(saved_widths.get(col_id, default_w))
+            col.set_visible(col_id in self.visible_columns)
 
             col_sorter = Gtk.CustomSorter.new(self._make_column_cmp(col_id))
             col.set_sorter(col_sorter)
 
             self.column_view.append_column(col)
             self._columns_by_id[col_id] = col
+
+    def _on_toggle_column(self, action: Gio.SimpleAction, _param, col_id: str):
+        current = action.get_state().get_boolean()
+        new_state = not current
+        # Prevent hiding the very last visible column
+        if not new_state and len(self.visible_columns) <= 1:
+            return
+        action.set_state(GLib.Variant.new_boolean(new_state))
+        if new_state:
+            self.visible_columns.add(col_id)
+        else:
+            self.visible_columns.discard(col_id)
+
+        col = self._columns_by_id.get(col_id)
+        if col is not None:
+            col.set_visible(new_state)
+
+        self.settings.set_strv("visible-columns", [cid for cid, _, _, _ in COLUMN_DEFS if cid in self.visible_columns])
 
     def _make_column_cmp(self, col_id: str):
         def _cmp(a: RowItem, b: RowItem, _data=None) -> int:
@@ -411,6 +459,10 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._columns_by_id.clear()
         self.settings.reset("column-order")
         self.settings.reset("column-widths")
+        self.settings.reset("visible-columns")
+        self.visible_columns = {cid for cid, _, _, _ in COLUMN_DEFS}
+        for col_id, act in self._col_actions.items():
+            act.set_state(GLib.Variant.new_boolean(True))
         self._build_columns()
 
     def _save_column_state(self):
@@ -429,17 +481,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.settings.set_strv("column-order", order)
         if widths:
             self.settings.set_value("column-widths", GLib.Variant("a{si}", widths))
+        self.settings.set_strv("visible-columns", [cid for cid, _, _, _ in COLUMN_DEFS if cid in self.visible_columns])
 
     def _on_col_setup(self, _factory, list_item, col_id: str):
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         box.set_margin_start(4)
         box.set_margin_end(4)
-        box.set_margin_top(1)
-        box.set_margin_bottom(1)
+        box.set_margin_top(0)
+        box.set_margin_bottom(0)
 
         if col_id == "title":
             folder_icon = Gtk.Image.new_from_icon_name("folder-music-symbolic")
-            folder_icon.set_pixel_size(16)
+            folder_icon.set_pixel_size(14)
             lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
             box.append(folder_icon)
             box.append(lbl)
@@ -507,47 +560,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
             if item.is_playing_track != should_highlight:
                 item.is_playing_track = should_highlight
 
-    def _on_grid_setup(self, _factory, list_item):
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        card.add_css_class("grid-card")
-        pic = Gtk.Picture()
-        pic.set_size_request(112, 112)
-        pic.set_content_fit(Gtk.ContentFit.COVER)
-        icon = Gtk.Image()
-        title_lbl = Gtk.Label(ellipsize=3, max_width_chars=16)
-        sub_lbl = Gtk.Label(ellipsize=3, max_width_chars=16, css_classes=["dim-label", "caption"])
-        card.append(pic)
-        card.append(icon)
-        card.append(title_lbl)
-        card.append(sub_lbl)
-        list_item.set_child(card)
-        list_item._grid_widgets = (pic, icon, title_lbl, sub_lbl)
-
-    def _on_grid_bind(self, _factory, list_item):
-        item: RowItem = list_item.get_item()
-        pic, icon, title_lbl, sub_lbl = list_item._grid_widgets
-        title_lbl.set_label(item.title)
-        sub_lbl.set_label(item.artist or item.year_text)
-
-        if item.is_folder:
-            pic.set_visible(False)
-            icon.set_visible(True)
-            icon.set_from_icon_name("folder-music-symbolic")
-            icon.set_pixel_size(64)
-            return
-
-        tex = get_cover_texture(item.track.path, 112) if (item.track and item.track.has_cover) else None
-        if tex:
-            pic.set_paintable(tex)
-            pic.set_visible(True)
-            icon.set_visible(False)
-        else:
-            pic.set_paintable(None)
-            pic.set_visible(False)
-            icon.set_visible(True)
-            icon.set_from_icon_name("audio-x-generic-symbolic")
-            icon.set_pixel_size(64)
-
     def _on_list_activate(self, _view, position: int):
         item: RowItem = self.model.get_item(position)
         if not item:
@@ -557,7 +569,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         elif item.item_index >= 0:
             self._start_playback_from_displayed(item.item_index)
 
-    def _setup_shortcuts(self):
+    def _setup_actions(self):
         open_files_act = Gio.SimpleAction.new("open-files", None)
         open_files_act.connect("activate", lambda *_: self._open_file_dialog())
         self.add_action(open_files_act)
@@ -578,19 +590,20 @@ class MoobiusWindow(Adw.ApplicationWindow):
         rev_act.connect("activate", lambda *_: self._toggle_sort_order())
         self.add_action(rev_act)
 
-        view_list_act = Gio.SimpleAction.new("view-list", None)
-        view_list_act.connect("activate", lambda *_: self._set_view_mode("list"))
-        self.add_action(view_list_act)
-
-        view_grid_act = Gio.SimpleAction.new("view-grid", None)
-        view_grid_act.connect("activate", lambda *_: self._set_view_mode("grid"))
-        self.add_action(view_grid_act)
+        for col_id, _, _, _ in COLUMN_DEFS:
+            is_vis = col_id in self.visible_columns
+            act = Gio.SimpleAction.new_stateful(
+                f"toggle-col-{col_id}",
+                None,
+                GLib.Variant.new_boolean(is_vis),
+            )
+            act.connect("activate", self._on_toggle_column, col_id)
+            self.add_action(act)
+            self._col_actions[col_id] = act
 
         app = self.get_application()
         if app:
             app.set_accels_for_action("win.open-files", ["<Primary>o"])
-            app.set_accels_for_action("win.view-list", ["<Primary>1"])
-            app.set_accels_for_action("win.view-grid", ["<Primary>2"])
 
     def _load_initial_library(self):
         saved = list(self.settings.get_strv("music-folders"))
@@ -663,18 +676,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.filter_value = None
             self._refresh_view()
 
-    def _set_view_mode(self, mode: str):
-        if mode not in ("list", "grid"):
-            mode = "list"
-        self.view_mode = mode
-        self.settings.set_string("view-mode", mode)
-        self._sync_view_buttons()
-        self._refresh_view()
-
-    def _sync_view_buttons(self):
-        self.btn_list.set_active(self.view_mode == "list")
-        self.btn_grid.set_active(self.view_mode == "grid")
-
     def _on_sort_action(self, _action, param):
         field = param.get_string()
         if self.sort_field == field:
@@ -735,7 +736,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
     def _refresh_view(self):
         self._rebuild_pathbar()
-        self.content_stack.set_visible_child_name(self.view_mode)
         row_items: List[RowItem] = []
 
         if self.section in ("albums", "artists", "years") and self.filter_value is None:
@@ -821,7 +821,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.np_title_lbl.set_label(track.title)
         year_str = f" ({track.year})" if track.year else ""
         self.np_sub_lbl.set_label(f"{track.artist} • {track.album}{year_str}")
-        tex = get_cover_texture(track.path, 160) if track.has_cover else None
+        tex = get_cover_texture(track.path, 168) if track.has_cover else None
         if tex:
             self.np_picture.set_paintable(tex)
             self.np_fallback_icon.set_visible(False)

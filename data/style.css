@@ -1,110 +1,81 @@
-/* Moobius GNOME 50 / Libadwaita 1.9 system-adaptive styling */
-
-window,
-.background {
-  background-color: @window_bg_color;
-  color: @window_fg_color;
-}
+/* Moobius GNOME 50 / Libadwaita 1.9 Nautilus-inspired styling (v1 colour palette + ultra-compact rows) */
 
 .nautilus-sidebar {
   background-color: @sidebar_bg_color;
-  color: @sidebar_fg_color;
 }
 
 .navigation-sidebar row {
-  border-radius: 8px;
-  margin: 1px 6px;
-  min-height: 32px;
-}
-
-.navigation-sidebar row:selected {
-  background-color: alpha(@accent_bg_color, 0.2);
-  color: @accent_color;
+  border-radius: 9px;
+  margin: 2px 8px;
+  min-height: 34px;
 }
 
 .now-playing-sidebar-card {
-  background-color: @card_bg_color;
-  color: @card_fg_color;
+  background-color: alpha(@card_bg_color, 0.85);
   border: 1px solid @borders;
-  border-radius: 10px;
-  padding: 8px;
-  margin: 6px 8px 8px 8px;
+  border-radius: 12px;
+  padding: 10px;
+  margin: 8px 10px 10px 10px;
   transition: background-color 150ms ease;
 }
 
 .now-playing-sidebar-card:hover {
-  background-color: alpha(@accent_bg_color, 0.14);
+  background-color: alpha(@accent_bg_color, 0.12);
 }
 
 .now-playing-art-frame {
   border-radius: 8px;
-  background-color: alpha(@view_fg_color, 0.08);
+  background-color: alpha(@window_fg_color, 0.08);
 }
 
 .pathbar-box {
-  background-color: alpha(@headerbar_fg_color, 0.08);
-  color: @headerbar_fg_color;
+  background-color: alpha(@headerbar_fg_color, 0.07);
   border-radius: 8px;
   padding: 2px 6px;
 }
 
-columnview {
-  background-color: @view_bg_color;
-  color: @view_fg_color;
+columnview listview > row {
+  min-height: 20px;
+  padding-top: 0px;
+  padding-bottom: 0px;
+  margin-top: 0px;
+  margin-bottom: 0px;
 }
 
-columnview listview > row {
-  min-height: 26px;
-  padding-top: 0;
-  padding-bottom: 0;
+columnview listview > row > cell {
+  padding-top: 0px;
+  padding-bottom: 0px;
 }
 
 columnview listview > row.playing-row {
-  background-color: alpha(@accent_bg_color, 0.22);
+  background-color: alpha(@accent_bg_color, 0.18);
 }
 
 columnview listview > row.playing-row:selected {
-  background-color: alpha(@accent_bg_color, 0.34);
+  background-color: alpha(@accent_bg_color, 0.30);
 }
 
 .playing-label {
-  color: @accent_color;
+  color: @accent_bg_color;
   font-weight: 700;
 }
 
 columnview header button {
-  background-color: @headerbar_bg_color;
-  color: @headerbar_fg_color;
   font-weight: 600;
-  min-height: 28px;
-  padding-top: 2px;
-  padding-bottom: 2px;
-}
-
-.grid-card {
-  background-color: @card_bg_color;
-  color: @card_fg_color;
-  border-radius: 10px;
-  padding: 8px;
-  transition: background-color 120ms ease;
-}
-
-.grid-card:hover {
-  background-color: alpha(@accent_bg_color, 0.12);
+  min-height: 26px;
+  padding-top: 1px;
+  padding-bottom: 1px;
 }
 
 .player-transport-bar {
   border-top: 1px solid @borders;
   background-color: @headerbar_bg_color;
-  color: @headerbar_fg_color;
-  padding: 6px 14px;
+  padding: 8px 16px;
 }
 
 .pill-badge {
-  background-color: @card_bg_color;
-  color: @card_fg_color;
-  border: 1px solid @borders;
+  background-color: alpha(@window_fg_color, 0.08);
   border-radius: 999px;
   padding: 2px 8px;
-  font-size: 0.8em;
+  font-size: 0.82em;
 }

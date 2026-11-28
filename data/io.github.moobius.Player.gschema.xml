@@ -9,10 +9,6 @@
       <default>720</default>
       <summary>Default window height</summary>
     </key>
-    <key name="view-mode" type="s">
-      <default>'list'</default>
-      <summary>Active view mode (list, grid)</summary>
-    </key>
     <key name="sort-field" type="s">
       <default>'title'</default>
       <summary>Sort field (title, album, artist, genre, year, duration, track_num, bitrate)</summary>
@@ -33,8 +29,12 @@
       <default>['artist', 'title', 'album', 'genre', 'year', 'duration', 'track_num', 'bitrate']</default>
       <summary>Saved order of List View columns</summary>
     </key>
+    <key name="visible-columns" type="as">
+      <default>['artist', 'title', 'album', 'genre', 'year', 'duration', 'track_num', 'bitrate']</default>
+      <summary>Visible columns in List View</summary>
+    </key>
     <key name="column-widths" type="a{si}">
-      <default>{'artist': 170, 'title': 230, 'album': 180, 'genre': 120, 'year': 75, 'duration': 85, 'track_num': 95, 'bitrate': 95}</default>
+      <default>{'artist': 165, 'title': 230, 'album': 175, 'genre': 115, 'year': 70, 'duration': 80, 'track_num': 95, 'bitrate': 90}</default>
       <summary>Saved widths of List View columns</summary>
     </key>
   </schema>
