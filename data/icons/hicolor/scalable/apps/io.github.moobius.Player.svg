@@ -1,23 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="folderBack" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#62a0ea"/>
       <stop offset="100%" stop-color="#1c71d8"/>
     </linearGradient>
+    <linearGradient id="folderFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#99c1f1"/>
+      <stop offset="100%" stop-color="#3584e4"/>
+    </linearGradient>
   </defs>
-  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#bgGrad)"/>
-  <!-- Simple beamed eighth notes (♫) -->
-  <g fill="#ffffff">
-    <!-- Top beam -->
-    <polygon points="48,32 94,24 94,36 48,44"/>
-    <!-- Left stem -->
-    <rect x="48" y="34" width="8" height="52"/>
-    <!-- Right stem -->
-    <rect x="86" y="26" width="8" height="52"/>
-    <!-- Left notehead -->
-    <ellipse cx="42" cy="86" rx="14" ry="10" transform="rotate(-18 42 86)"/>
-    <!-- Right notehead -->
-    <ellipse cx="80" cy="78" rx="14" ry="10" transform="rotate(-18 80 78)"/>
-  </g>
+  <path d="M16 32 C16 25.37 21.37 20 28 20 L52 20 L62 30 L100 30 C106.63 30 112 35.37 112 42 L112 98 C112 104.63 106.63 110 100 110 L28 110 C21.37 110 16 104.63 16 98 Z" fill="url(#folderBack)"/>
+  <rect x="16" y="38" width="96" height="72" rx="12" fill="url(#folderFront)"/>
+  <path d="M46 76 C37 76 32 68 38 61 C44 54 55 62 64 70 C73 78 84 86 90 79 C96 72 91 64 82 64 C73 64 66 71 64 73"
+        fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round"/>
+  <circle cx="84" cy="54" r="5" fill="#ffffff"/>
+  <path d="M89 54 L89 40 L98 43" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

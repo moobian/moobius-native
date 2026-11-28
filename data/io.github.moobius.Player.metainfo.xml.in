@@ -13,10 +13,10 @@
     </p>
     <ul>
       <li>Nautilus-authentic pathbar, sidebar navigation, and Adwaita Light/Dark styling</li>
-      <li>Three view modes: Standard List View, High-Density Compact List View, and Grid View</li>
+      <li>Columnar List View with resizable and reorderable columns (Artist, Title, Album, Genre, Year, Duration, Track Number, Bit Rate)</li>
+      <li>High-Density Compact List View and Grid View</li>
       <li>Live Now Playing album art card directly beneath Play Queue in the sidebar</li>
       <li>Offline ID3v1/ID3v2 metadata and embedded cover art extraction</li>
-      <li>Instant sorting by Song Title, Album, Artist, or Release Year</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.moobius.Player.desktop</launchable>
@@ -24,9 +24,9 @@
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="1.0.0" date="2026-11-17">
+    <release version="1.0.0" date="2026-11-24">
       <description>
-        <p>Initial GNOME 50 native release with List, Compact List, and Grid views, sidebar Now Playing artwork card, and GStreamer MP3 playback.</p>
+        <p>GNOME 50 release with GtkColumnView resizable/reorderable columns, Compact List, and Grid views.</p>
       </description>
     </release>
   </releases>

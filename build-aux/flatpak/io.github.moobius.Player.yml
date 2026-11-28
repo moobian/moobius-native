@@ -5,19 +5,12 @@ sdk: org.gnome.Sdk
 command: moobius
 
 finish-args:
-  # Wayland & fallback X11 windowing
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
-
-  # PipeWire / PulseAudio playback
   - --socket=pulseaudio
-
-  # Offline MP3 library access (Music XDG directory + file chooser portal)
   - --filesystem=xdg-music:ro
-
-  # MPRIS2 desktop media controls integration
   - --own-name=org.mpris.MediaPlayer2.io.github.moobius.Player
 
 cleanup:
@@ -32,7 +25,6 @@ cleanup:
   - '*.a'
 
 modules:
-  # Pure-Python ID3v1 / ID3v2 / APIC album art parser (mutagen)
   - name: python3-mutagen
     buildsystem: simple
     build-commands:
@@ -42,7 +34,6 @@ modules:
         url: https://files.pythonhosted.org/packages/b0/7a/620f945b96be1f6ee357d211d5bf74ab1b7fe72a9f1525aafbfe3aee6875/mutagen-1.47.0-py3-none-any.whl
         sha256: 7775101a0522c4a1243284f0d8788c316e75b22e0e74267e400a2887d1564a17
 
-  # Main Moobius GTK4 + Libadwaita 1.9 + GStreamer application
   - name: moobius
     buildsystem: meson
     config-opts:

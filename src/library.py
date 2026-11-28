@@ -1,7 +1,7 @@
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 import os
 
 from gi.repository import Gdk, GdkPixbuf, GLib
@@ -21,24 +21,29 @@ class Track:
     title: str
     artist: str
     album: str
+    genre: str
     year: int
     duration: float
     track_num: int = 0
+    bitrate: int = 0  # kbps
     has_cover: bool = False
     _search_blob: str = field(init=False, repr=False)
     _title_key: str = field(init=False, repr=False)
     _album_key: Tuple[str, int, str] = field(init=False, repr=False)
     _artist_key: Tuple[str, str, int] = field(init=False, repr=False)
+    _genre_key: Tuple[str, str, int] = field(init=False, repr=False)
     _year_key: Tuple[int, str, int] = field(init=False, repr=False)
 
     def __post_init__(self):
         t_low = self.title.lower()
         ar_low = self.artist.lower()
         al_low = self.album.lower()
-        self._search_blob = f"{t_low}\x00{ar_low}\x00{al_low}\x00{self.year}"
+        g_low = self.genre.lower()
+        self._search_blob = f"{t_low}\x00{ar_low}\x00{al_low}\x00{g_low}\x00{self.year}"
         self._title_key = t_low
         self._album_key = (al_low, self.track_num, t_low)
         self._artist_key = (ar_low, al_low, self.track_num)
+        self._genre_key = (g_low, ar_low, t_low)
         self._year_key = (self.year, al_low, self.track_num)
 
 
@@ -83,15 +88,19 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
     title = p.stem
     artist = "Unknown Artist"
     album = "Unknown Album"
+    genre = "Unknown Genre"
     year = 0
     duration = 0.0
     track_num = 0
+    bitrate = 0
     has_cover = False
 
     if MP3 is not None:
         try:
             audio = MP3(file_path)
             duration = float(getattr(audio.info, "length", 0.0))
+            raw_br = int(getattr(audio.info, "bitrate", 0))
+            bitrate = raw_br // 1000 if raw_br > 0 else 0
             tags = audio.tags
             if tags:
                 if "TIT2" in tags and tags["TIT2"].text:
@@ -100,6 +109,8 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
                     artist = str(tags["TPE1"].text[0]).strip() or artist
                 if "TALB" in tags and tags["TALB"].text:
                     album = str(tags["TALB"].text[0]).strip() or album
+                if "TCON" in tags and tags["TCON"].text:
+                    genre = str(tags["TCON"].text[0]).strip() or genre
                 for year_tag in ("TDRC", "TYER"):
                     if year_tag in tags and tags[year_tag].text:
                         raw_y = str(tags[year_tag].text[0])[:4]
@@ -122,9 +133,11 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
         title=title,
         artist=artist,
         album=album,
+        genre=genre,
         year=year,
         duration=duration,
         track_num=track_num,
+        bitrate=bitrate,
         has_cover=has_cover,
     )
 

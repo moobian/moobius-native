@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
@@ -13,25 +13,43 @@ def format_time(sec: float) -> str:
     return f"{total // 60}:{total % 60:02d}"
 
 
+COLUMN_DEFS = [
+    ("artist", "Artist", 170, True),
+    ("title", "Title", 230, True),
+    ("album", "Album", 180, True),
+    ("genre", "Genre", 120, True),
+    ("year", "Year", 75, False),
+    ("duration", "Duration", 85, False),
+    ("track_num", "Track Number", 95, False),
+    ("bitrate", "Bit Rate", 95, False),
+]
+
+
 class RowItem(GObject.Object):
     def __init__(
         self,
-        label: str,
-        subtitle: str = "",
+        artist: str = "",
+        title: str = "",
         album: str = "",
+        genre: str = "",
         year_text: str = "",
         duration_text: str = "",
+        track_num_text: str = "",
+        bitrate_text: str = "",
         index_text: str = "",
         is_folder: bool = False,
         item_index: int = -1,
         track: Optional[Track] = None,
     ):
         super().__init__()
-        self.label = label
-        self.subtitle = subtitle
+        self.artist = artist
+        self.title = title
         self.album = album
+        self.genre = genre
         self.year_text = year_text
         self.duration_text = duration_text
+        self.track_num_text = track_num_text
+        self.bitrate_text = bitrate_text
         self.index_text = index_text
         self.is_folder = is_folder
         self.item_index = item_index
@@ -52,7 +70,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.queue: List[Track] = []
         self.queue_index: int = -1
         self._displayed_tracks: List[Track] = []
-        self._displayed_folders: List[str] = []
+        self._columns_by_id: Dict[str, Gtk.ColumnViewColumn] = {}
 
         self.section = "songs"
         self.filter_value: Optional[str] = None
@@ -91,6 +109,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         menu = Gio.Menu()
         menu.append("Open MP3 Files…", "win.open-files")
         menu.append("Open Music Folder…", "win.open-folder")
+        menu.append("Reset Column Layout", "win.reset-columns")
         menu.append("About Moobius", "app.about")
         menu_btn.set_menu_model(menu)
         sidebar_header.pack_end(menu_btn)
@@ -201,10 +220,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
         sort_menu = Gio.Menu()
-        sort_menu.append("Song Title", "win.sort::title")
-        sort_menu.append("Album", "win.sort::album")
         sort_menu.append("Artist", "win.sort::artist")
-        sort_menu.append("Release Year", "win.sort::year")
+        sort_menu.append("Title", "win.sort::title")
+        sort_menu.append("Album", "win.sort::album")
+        sort_menu.append("Genre", "win.sort::genre")
+        sort_menu.append("Year", "win.sort::year")
+        sort_menu.append("Duration", "win.sort::duration")
+        sort_menu.append("Track Number", "win.sort::track_num")
+        sort_menu.append("Bit Rate", "win.sort::bitrate")
         sort_menu.append("Reverse Order", "win.sort-reverse")
         sort_btn.set_menu_model(sort_menu)
         content_header.pack_end(sort_btn)
@@ -212,34 +235,48 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_toolbar.add_top_bar(content_header)
 
         self.search_bar = Gtk.SearchBar()
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Filter songs, albums, artists, or year…")
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Filter artist, title, album, genre, or year…")
         self.search_entry.connect("search-changed", self._on_search_changed)
         self.search_bar.set_child(self.search_entry)
         self.search_bar.connect_entry(self.search_entry)
         content_toolbar.add_top_bar(self.search_bar)
 
-        # Virtualized ListModel + ListView + GridView
+        # Shared Virtualized ListStore Model
         self.model = Gio.ListStore.new(RowItem)
         self.selection_model = Gtk.SingleSelection.new(self.model)
 
-        self.list_factory = Gtk.SignalListItemFactory()
-        self.list_factory.connect("setup", self._on_list_setup)
-        self.list_factory.connect("bind", self._on_list_bind)
+        # 1) Standard List View: Gtk.ColumnView with expandable (resizable) & movable (reorderable) columns
+        self.column_view = Gtk.ColumnView.new(self.selection_model)
+        self.column_view.set_reorderable(True)
+        self.column_view.set_show_column_separators(True)
+        self.column_view.set_show_row_separators(False)
+        self.column_view.connect("activate", self._on_list_activate)
+        self._build_columns()
 
-        self.list_view = Gtk.ListView.new(self.selection_model, self.list_factory)
-        self.list_view.connect("activate", self._on_list_activate)
+        # Connect ColumnView header sorter so clicking any column header sorts by that column
+        sorter = self.column_view.get_sorter()
+        if sorter:
+            sorter.connect("changed", self._on_column_sorter_changed)
 
+        # 2) Compact List View: Virtualized Gtk.ListView
+        self.compact_factory = Gtk.SignalListItemFactory()
+        self.compact_factory.connect("setup", self._on_compact_setup)
+        self.compact_factory.connect("bind", self._on_compact_bind)
+        self.compact_view = Gtk.ListView.new(self.selection_model, self.compact_factory)
+        self.compact_view.connect("activate", self._on_list_activate)
+
+        # 3) Grid View: Virtualized Gtk.GridView
         self.grid_factory = Gtk.SignalListItemFactory()
         self.grid_factory.connect("setup", self._on_grid_setup)
         self.grid_factory.connect("bind", self._on_grid_bind)
-
         self.grid_view = Gtk.GridView.new(self.selection_model, self.grid_factory)
         self.grid_view.set_max_columns(6)
         self.grid_view.set_min_columns(2)
         self.grid_view.connect("activate", self._on_list_activate)
 
         self.content_stack = Gtk.Stack()
-        self.content_stack.add_named(self.list_view, "list")
+        self.content_stack.add_named(self.column_view, "list")
+        self.content_stack.add_named(self.compact_view, "compact")
         self.content_stack.add_named(self.grid_view, "grid")
 
         self.scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
@@ -298,77 +335,223 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._sync_view_buttons()
         self.nav_list.select_row(self.nav_rows["songs"])
 
-    def _on_list_setup(self, _factory, list_item):
+    def _build_columns(self):
+        saved_order = list(self.settings.get_strv("column-order"))
+        saved_widths = dict(self.settings.get_value("column-widths").unpack())
+        def_map = {col_id: (title, width, expand) for col_id, title, width, expand in COLUMN_DEFS}
+
+        ordered_ids = [cid for cid in saved_order if cid in def_map]
+        for cid, _, _, _ in COLUMN_DEFS:
+            if cid not in ordered_ids:
+                ordered_ids.append(cid)
+
+        for col_id in ordered_ids:
+            col_title, default_w, can_expand = def_map[col_id]
+            factory = Gtk.SignalListItemFactory()
+            factory.connect("setup", self._on_col_setup, col_id)
+            factory.connect("bind", self._on_col_bind, col_id)
+
+            col = Gtk.ColumnViewColumn.new(col_title, factory)
+            col.set_id(col_id)
+            col.set_resizable(True)
+            col.set_expand(can_expand)
+            col.set_fixed_width(saved_widths.get(col_id, default_w))
+
+            # Attach CustomSorter so clicking column header sorts natively
+            col_sorter = Gtk.CustomSorter.new(self._make_column_cmp(col_id))
+            col.set_sorter(col_sorter)
+
+            self.column_view.append_column(col)
+            self._columns_by_id[col_id] = col
+
+    def _make_column_cmp(self, col_id: str):
+        def _cmp(a: RowItem, b: RowItem, _data=None) -> int:
+            if a.is_folder or b.is_folder:
+                va, vb = a.title.lower(), b.title.lower()
+            elif col_id == "artist":
+                va, vb = a.artist.lower(), b.artist.lower()
+            elif col_id == "title":
+                va, vb = a.title.lower(), b.title.lower()
+            elif col_id == "album":
+                va, vb = a.album.lower(), b.album.lower()
+            elif col_id == "genre":
+                va, vb = a.genre.lower(), b.genre.lower()
+            elif col_id == "year":
+                va, vb = (a.track.year if a.track else 0), (b.track.year if b.track else 0)
+            elif col_id == "duration":
+                va, vb = (a.track.duration if a.track else 0.0), (b.track.duration if b.track else 0.0)
+            elif col_id == "track_num":
+                va, vb = (a.track.track_num if a.track else 0), (b.track.track_num if b.track else 0)
+            elif col_id == "bitrate":
+                va, vb = (a.track.bitrate if a.track else 0), (b.track.bitrate if b.track else 0)
+            else:
+                va, vb = a.title.lower(), b.title.lower()
+            return -1 if va < vb else (1 if va > vb else 0)
+        return _cmp
+
+    def _on_column_sorter_changed(self, sorter, _change):
+        primary = sorter.get_primary_sort_column()
+        if primary is not None:
+            col_id = primary.get_id()
+            order = sorter.get_primary_sort_order()
+            if col_id:
+                self.sort_field = col_id
+                self.sort_asc = (order == Gtk.SortType.ASCENDING)
+                self.settings.set_string("sort-field", self.sort_field)
+                self.settings.set_boolean("sort-ascending", self.sort_asc)
+                self._refresh_view()
+
+    def _reset_columns(self):
+        while self.column_view.get_columns().get_n_items() > 0:
+            col = self.column_view.get_columns().get_item(0)
+            self.column_view.remove_column(col)
+        self._columns_by_id.clear()
+        self.settings.reset("column-order")
+        self.settings.reset("column-widths")
+        self._build_columns()
+
+    def _save_column_state(self):
+        cols = self.column_view.get_columns()
+        order = []
+        widths = {}
+        for i in range(cols.get_n_items()):
+            col = cols.get_item(i)
+            cid = col.get_id()
+            if cid:
+                order.append(cid)
+                w = col.get_fixed_width()
+                if w > 0:
+                    widths[cid] = w
+        if order:
+            self.settings.set_strv("column-order", order)
+        if widths:
+            self.settings.set_value("column-widths", GLib.Variant("a{si}", widths))
+
+    def _on_col_setup(self, _factory, list_item, col_id: str):
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.set_margin_start(6)
+        box.set_margin_end(6)
+
+        if col_id == "title":
+            pic = Gtk.Picture()
+            pic.set_size_request(26, 26)
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            icon = Gtk.Image()
+            lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
+            box.append(pic)
+            box.append(icon)
+            box.append(lbl)
+            list_item.set_child(box)
+            list_item._cell = (pic, icon, lbl)
+        else:
+            right_align = col_id in ("year", "duration", "track_num", "bitrate")
+            lbl = Gtk.Label(xalign=1.0 if right_align else 0.0, hexpand=True, ellipsize=3)
+            if right_align:
+                lbl.add_css_class("numeric")
+            if col_id in ("genre", "year", "track_num", "bitrate"):
+                lbl.add_css_class("dim-label")
+            box.append(lbl)
+            list_item.set_child(box)
+            list_item._cell = lbl
+
+    def _on_col_bind(self, _factory, list_item, col_id: str):
+        item: RowItem = list_item.get_item()
+        if col_id == "title":
+            pic, icon, lbl = list_item._cell
+            lbl.set_label(item.title)
+            if item.is_folder:
+                pic.set_visible(False)
+                icon.set_visible(True)
+                icon.set_from_icon_name("folder-music-symbolic")
+                icon.set_pixel_size(22)
+                return
+            tex = get_cover_texture(item.track.path, 26) if (item.track and item.track.has_cover) else None
+            if tex:
+                pic.set_paintable(tex)
+                pic.set_visible(True)
+                icon.set_visible(False)
+            else:
+                pic.set_paintable(None)
+                pic.set_visible(False)
+                icon.set_visible(True)
+                icon.set_from_icon_name("audio-x-generic-symbolic")
+                icon.set_pixel_size(18)
+            return
+
+        lbl: Gtk.Label = list_item._cell
+        val_map = {
+            "artist": item.artist,
+            "album": item.album,
+            "genre": item.genre,
+            "year": item.year_text,
+            "duration": item.duration_text,
+            "track_num": item.track_num_text,
+            "bitrate": item.bitrate_text,
+        }
+        lbl.set_label(val_map.get(col_id, ""))
+
+    def _on_compact_setup(self, _factory, list_item):
         hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        hbox.add_css_class("compact-row")
         hbox.set_margin_start(14)
         hbox.set_margin_end(14)
 
         idx_lbl = Gtk.Label(width_chars=3, xalign=1, css_classes=["dim-label", "numeric"])
         pic = Gtk.Picture()
+        pic.set_size_request(20, 20)
         pic.set_content_fit(Gtk.ContentFit.COVER)
         icon = Gtk.Image()
 
         title_lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
-        sub_lbl = Gtk.Label(xalign=0, ellipsize=3, css_classes=["dim-label", "caption"])
-        col2_lbl = Gtk.Label(xalign=0, width_chars=18, ellipsize=3, css_classes=["dim-label"])
-        col3_lbl = Gtk.Label(xalign=0, width_chars=18, ellipsize=3, css_classes=["dim-label"])
-
-        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        vbox.append(title_lbl)
-        vbox.append(sub_lbl)
-
+        artist_lbl = Gtk.Label(xalign=0, width_chars=18, ellipsize=3, css_classes=["dim-label"])
+        album_lbl = Gtk.Label(xalign=0, width_chars=18, ellipsize=3, css_classes=["dim-label"])
         badge_lbl = Gtk.Label(css_classes=["pill-badge"])
         dur_lbl = Gtk.Label(width_chars=5, xalign=1, css_classes=["dim-label", "numeric"])
 
         hbox.append(idx_lbl)
         hbox.append(pic)
         hbox.append(icon)
-        hbox.append(vbox)
-        hbox.append(col2_lbl)
-        hbox.append(col3_lbl)
+        hbox.append(title_lbl)
+        hbox.append(artist_lbl)
+        hbox.append(album_lbl)
         hbox.append(badge_lbl)
         hbox.append(dur_lbl)
 
         list_item.set_child(hbox)
-        list_item._widgets = (hbox, idx_lbl, pic, icon, vbox, title_lbl, sub_lbl, col2_lbl, col3_lbl, badge_lbl, dur_lbl)
+        list_item._widgets = (idx_lbl, pic, icon, title_lbl, artist_lbl, album_lbl, badge_lbl, dur_lbl)
 
-    def _on_list_bind(self, _factory, list_item):
+    def _on_compact_bind(self, _factory, list_item):
         item: RowItem = list_item.get_item()
-        hbox, idx_lbl, pic, icon, vbox, title_lbl, sub_lbl, col2_lbl, col3_lbl, badge_lbl, dur_lbl = list_item._widgets
-        is_compact = self.view_mode == "compact"
-
-        hbox.remove_css_class("compact-row")
-        hbox.remove_css_class("standard-row")
-        hbox.add_css_class("compact-row" if is_compact else "standard-row")
-
-        title_lbl.set_label(item.label)
-        idx_lbl.set_label(item.index_text)
-        idx_lbl.set_visible(not item.is_folder and bool(item.index_text))
+        idx_lbl, pic, icon, title_lbl, artist_lbl, album_lbl, badge_lbl, dur_lbl = list_item._widgets
+        title_lbl.set_label(item.title)
 
         if item.is_folder:
+            idx_lbl.set_visible(False)
             pic.set_visible(False)
             icon.set_visible(True)
             icon.set_from_icon_name("folder-music-symbolic")
-            icon.set_pixel_size(18 if is_compact else 30)
-            vbox.set_visible(False)
-            col2_lbl.set_visible(False)
-            col3_lbl.set_visible(False)
-            title_lbl.set_visible(True)
+            icon.set_pixel_size(18)
+            artist_lbl.set_visible(False)
+            album_lbl.set_visible(False)
             badge_lbl.set_label(item.year_text)
             badge_lbl.set_visible(bool(item.year_text))
             dur_lbl.set_visible(False)
             return
 
-        dur_lbl.set_visible(True)
-        dur_lbl.set_label(item.duration_text)
+        idx_lbl.set_visible(True)
+        idx_lbl.set_label(item.index_text)
+        artist_lbl.set_visible(True)
+        artist_lbl.set_label(item.artist)
+        album_lbl.set_visible(True)
+        album_lbl.set_label(item.album)
         badge_lbl.set_label(item.year_text)
         badge_lbl.set_visible(bool(item.year_text))
+        dur_lbl.set_visible(True)
+        dur_lbl.set_label(item.duration_text)
 
-        art_px = 20 if is_compact else 36
-        tex = get_cover_texture(item.track.path, art_px) if (item.track and item.track.has_cover) else None
+        tex = get_cover_texture(item.track.path, 20) if (item.track and item.track.has_cover) else None
         if tex:
             pic.set_paintable(tex)
-            pic.set_size_request(art_px, art_px)
             pic.set_visible(True)
             icon.set_visible(False)
         else:
@@ -376,21 +559,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
             pic.set_visible(False)
             icon.set_visible(True)
             icon.set_from_icon_name("audio-x-generic-symbolic")
-            icon.set_pixel_size(16 if is_compact else 24)
-
-        if is_compact:
-            vbox.set_visible(False)
-            title_lbl.set_visible(True)
-            col2_lbl.set_label(item.subtitle)
-            col2_lbl.set_visible(True)
-            col3_lbl.set_label(item.album)
-            col3_lbl.set_visible(True)
-        else:
-            title_lbl.set_visible(False)
-            col2_lbl.set_visible(False)
-            col3_lbl.set_visible(False)
-            vbox.set_visible(True)
-            sub_lbl.set_label(item.subtitle)
+            icon.set_pixel_size(16)
 
     def _on_grid_setup(self, _factory, list_item):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -411,8 +580,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
     def _on_grid_bind(self, _factory, list_item):
         item: RowItem = list_item.get_item()
         pic, icon, title_lbl, sub_lbl = list_item._grid_widgets
-        title_lbl.set_label(item.label)
-        sub_lbl.set_label(item.subtitle or item.year_text)
+        title_lbl.set_label(item.title)
+        sub_lbl.set_label(item.artist or item.year_text)
 
         if item.is_folder:
             pic.set_visible(False)
@@ -438,7 +607,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         if not item:
             return
         if item.is_folder:
-            self._navigate(self.section, item.label)
+            self._navigate(self.section, item.title)
         elif item.item_index >= 0:
             self._start_playback_from_displayed(item.item_index)
 
@@ -450,6 +619,10 @@ class MoobiusWindow(Adw.ApplicationWindow):
         open_folder_act = Gio.SimpleAction.new("open-folder", None)
         open_folder_act.connect("activate", lambda *_: self._open_folder_dialog())
         self.add_action(open_folder_act)
+
+        reset_cols_act = Gio.SimpleAction.new("reset-columns", None)
+        reset_cols_act.connect("activate", lambda *_: self._reset_columns())
+        self.add_action(reset_cols_act)
 
         sort_act = Gio.SimpleAction.new("sort", GLib.VariantType.new("s"))
         sort_act.connect("activate", self._on_sort_action)
@@ -570,13 +743,17 @@ class MoobiusWindow(Adw.ApplicationWindow):
         q = self.search_query
         if q:
             items = [t for t in items if q in t._search_blob]
-        key_attr = {
-            "title": "_title_key",
-            "album": "_album_key",
-            "artist": "_artist_key",
-            "year": "_year_key",
-        }.get(self.sort_field, "_title_key")
-        return sorted(items, key=lambda t: getattr(t, key_attr), reverse=not self.sort_asc)
+        key_fn = {
+            "artist": lambda t: t._artist_key,
+            "title": lambda t: t._title_key,
+            "album": lambda t: t._album_key,
+            "genre": lambda t: t._genre_key,
+            "year": lambda t: t._year_key,
+            "duration": lambda t: t.duration,
+            "track_num": lambda t: t.track_num,
+            "bitrate": lambda t: t.bitrate,
+        }.get(self.sort_field, lambda t: t._title_key)
+        return sorted(items, key=key_fn, reverse=not self.sort_asc)
 
     def _rebuild_pathbar(self):
         while child := self.pathbar_box.get_first_child():
@@ -599,7 +776,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
     def _refresh_view(self):
         self._rebuild_pathbar()
-        self.content_stack.set_visible_child_name("grid" if self.view_mode == "grid" else "list")
+        self.content_stack.set_visible_child_name(self.view_mode if self.view_mode in ("list", "compact", "grid") else "list")
         row_items: List[RowItem] = []
 
         if self.section in ("albums", "artists", "years") and self.filter_value is None:
@@ -611,14 +788,13 @@ class MoobiusWindow(Adw.ApplicationWindow):
                 groups.setdefault(k, []).append(t)
 
             sorted_keys = sorted(groups.keys(), reverse=not self.sort_asc)
-            self._displayed_folders = sorted_keys
             self._displayed_tracks = []
             for k in sorted_keys:
                 cnt = len(groups[k])
                 row_items.append(
                     RowItem(
-                        label=k,
-                        subtitle=f"{cnt} tracks",
+                        title=k,
+                        artist=f"{cnt} tracks",
                         year_text=f"{cnt} items",
                         is_folder=True,
                     )
@@ -639,11 +815,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
             for idx, track in enumerate(items):
                 row_items.append(
                     RowItem(
-                        label=track.title,
-                        subtitle=track.artist if self.view_mode == "compact" else f"{track.artist} — {track.album}",
+                        artist=track.artist,
+                        title=track.title,
                         album=track.album,
+                        genre=track.genre,
                         year_text=str(track.year) if track.year else "",
                         duration_text=format_time(track.duration),
+                        track_num_text=str(track.track_num) if track.track_num else "",
+                        bitrate_text=f"{track.bitrate} kbps" if track.bitrate else "",
                         index_text=str(idx + 1),
                         is_folder=False,
                         item_index=idx,
@@ -715,5 +894,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
         w, h = self.get_default_size()
         self.settings.set_int("window-width", w)
         self.settings.set_int("window-height", h)
+        self._save_column_state()
         self.player.stop()
         return False

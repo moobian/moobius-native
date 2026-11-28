@@ -2,11 +2,11 @@
 <schemalist gettext-domain="moobius">
   <schema id="io.github.moobius.Player" path="/io/github/moobius/Player/">
     <key name="window-width" type="i">
-      <default>1080</default>
+      <default>1180</default>
       <summary>Default window width</summary>
     </key>
     <key name="window-height" type="i">
-      <default>700</default>
+      <default>720</default>
       <summary>Default window height</summary>
     </key>
     <key name="view-mode" type="s">
@@ -15,7 +15,7 @@
     </key>
     <key name="sort-field" type="s">
       <default>'title'</default>
-      <summary>Sort field (title, album, artist, year)</summary>
+      <summary>Sort field (title, album, artist, genre, year, duration, track_num, bitrate)</summary>
     </key>
     <key name="sort-ascending" type="b">
       <default>true</default>
@@ -28,6 +28,14 @@
     <key name="music-folders" type="as">
       <default>[]</default>
       <summary>Saved local MP3 folder paths</summary>
+    </key>
+    <key name="column-order" type="as">
+      <default>['artist', 'title', 'album', 'genre', 'year', 'duration', 'track_num', 'bitrate']</default>
+      <summary>Saved order of List View columns</summary>
+    </key>
+    <key name="column-widths" type="a{si}">
+      <default>{'artist': 170, 'title': 230, 'album': 180, 'genre': 120, 'year': 75, 'duration': 85, 'track_num': 75, 'bitrate': 95}</default>
+      <summary>Saved widths of List View columns</summary>
     </key>
   </schema>
 </schemalist>

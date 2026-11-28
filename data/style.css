@@ -34,16 +34,18 @@
   padding: 2px 6px;
 }
 
-.compact-row {
-  min-height: 30px;
-  padding-top: 2px;
-  padding-bottom: 2px;
+columnview listview > row {
+  min-height: 38px;
 }
 
-.standard-row {
-  min-height: 48px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+columnview header button {
+  font-weight: 600;
+}
+
+.compact-row {
+  min-height: 28px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 .grid-card {
