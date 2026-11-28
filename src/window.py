@@ -4,7 +4,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Gio, GLib, GObject
-from .library import Track, scan_paths_for_mp3, get_default_music_dir, get_cover_texture
+from .library import Track, scan_paths_for_mp3, populate_album_track_totals, get_default_music_dir, get_cover_texture
 from .player import AudioPlayer
 
 
@@ -13,19 +13,31 @@ def format_time(sec: float) -> str:
     return f"{total // 60}:{total % 60:02d}"
 
 
+def format_track_number(track: Track) -> str:
+    if track.track_num > 0 and track.total_tracks > 0:
+        return f"{track.track_num}/{track.total_tracks}"
+    if track.track_num > 0:
+        return str(track.track_num)
+    if track.total_tracks > 0:
+        return f"0/{track.total_tracks}"
+    return ""
+
+
 COLUMN_DEFS = [
-    ("artist", "Artist", 170, True),
+    ("artist", "Artist", 165, True),
     ("title", "Title", 230, True),
-    ("album", "Album", 180, True),
-    ("genre", "Genre", 120, True),
-    ("year", "Year", 75, False),
-    ("duration", "Duration", 85, False),
+    ("album", "Album", 175, True),
+    ("genre", "Genre", 115, True),
+    ("year", "Year", 70, False),
+    ("duration", "Duration", 80, False),
     ("track_num", "Track Number", 95, False),
-    ("bitrate", "Bit Rate", 95, False),
+    ("bitrate", "Bit Rate", 90, False),
 ]
 
 
 class RowItem(GObject.Object):
+    is_playing_track = GObject.Property(type=bool, default=False)
+
     def __init__(
         self,
         artist: str = "",
@@ -39,8 +51,9 @@ class RowItem(GObject.Object):
         is_folder: bool = False,
         item_index: int = -1,
         track: Optional[Track] = None,
+        is_playing_track: bool = False,
     ):
-        super().__init__()
+        super().__init__(is_playing_track=is_playing_track)
         self.artist = artist
         self.title = title
         self.album = album
@@ -69,6 +82,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.queue_index: int = -1
         self._displayed_tracks: List[Track] = []
         self._columns_by_id: Dict[str, Gtk.ColumnViewColumn] = {}
+        self.active_track_path: Optional[str] = None
 
         self.section = "songs"
         self.filter_value: Optional[str] = None
@@ -114,7 +128,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sidebar_header.pack_end(menu_btn)
         sidebar_toolbar.add_top_bar(sidebar_header)
 
-        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         sidebar_box.add_css_class("nautilus-sidebar")
 
         self.nav_list = Gtk.ListBox()
@@ -133,7 +147,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         for key, label_text, icon_name in nav_items:
             row = Gtk.ListBoxRow()
             row.section_key = key
-            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             hbox.set_margin_start(6)
             hbox.set_margin_end(6)
             hbox.append(Gtk.Image.new_from_icon_name(icon_name))
@@ -145,18 +159,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sidebar_box.append(self.nav_list)
 
         # --- NOW PLAYING ALBUM ART CARD UNDER PLAY QUEUE ---
-        self.np_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.np_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.np_card.add_css_class("now-playing-sidebar-card")
 
         art_overlay = Gtk.Overlay()
         self.np_picture = Gtk.Picture()
-        self.np_picture.set_size_request(-1, 168)
+        self.np_picture.set_size_request(-1, 160)
         self.np_picture.set_content_fit(Gtk.ContentFit.COVER)
         self.np_picture.add_css_class("now-playing-art-frame")
         art_overlay.set_child(self.np_picture)
 
         self.np_fallback_icon = Gtk.Image.new_from_icon_name("audio-x-generic-symbolic")
-        self.np_fallback_icon.set_pixel_size(56)
+        self.np_fallback_icon.set_pixel_size(52)
         self.np_fallback_icon.set_opacity(0.45)
         art_overlay.add_overlay(self.np_fallback_icon)
 
@@ -201,7 +215,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.search_btn.connect("toggled", self._on_search_toggled)
         content_header.pack_end(self.search_btn)
 
-        # 2-Mode View Switcher: List View (Ctrl+1) and Grid View (Ctrl+2)
         view_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         view_box.add_css_class("linked")
 
@@ -242,8 +255,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.model = Gio.ListStore.new(RowItem)
         self.selection_model = Gtk.SingleSelection.new(self.model)
 
-        # 1) List View: Gtk.ColumnView directly inside Gtk.ScrolledWindow
-        # Because Gtk.ColumnView implements Gtk.Scrollable natively, its column header bar remains pinned/visible while scrolling!
+        # 1) Compact List View: Gtk.ColumnView with sticky column headers while scrolling
         self.column_view = Gtk.ColumnView.new(self.selection_model)
         self.column_view.set_reorderable(True)
         self.column_view.set_show_column_separators(True)
@@ -258,7 +270,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         self.list_scrolled.set_child(self.column_view)
 
-        # 2) Grid View: Gtk.GridView directly inside its own Gtk.ScrolledWindow
+        # 2) Grid View: Gtk.GridView inside its own Gtk.ScrolledWindow
         self.grid_factory = Gtk.SignalListItemFactory()
         self.grid_factory.connect("setup", self._on_grid_setup)
         self.grid_factory.connect("bind", self._on_grid_bind)
@@ -276,7 +288,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_toolbar.set_content(self.content_stack)
 
         # --- BOTTOM TRANSPORT BAR ---
-        transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         transport.add_css_class("player-transport-bar")
 
         controls_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -314,7 +326,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.02)
         self.vol_scale.set_draw_value(False)
-        self.vol_scale.set_size_request(100, -1)
+        self.vol_scale.set_size_request(95, -1)
         self.vol_scale.set_value(self.settings.get_double("volume"))
         self.vol_scale.connect("value-changed", self._on_volume_changed)
         transport.append(self.vol_scale)
@@ -419,14 +431,15 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.settings.set_value("column-widths", GLib.Variant("a{si}", widths))
 
     def _on_col_setup(self, _factory, list_item, col_id: str):
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        box.set_margin_start(6)
-        box.set_margin_end(6)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box.set_margin_start(4)
+        box.set_margin_end(4)
+        box.set_margin_top(1)
+        box.set_margin_bottom(1)
 
         if col_id == "title":
-            # Folder icon only shown when browsing Albums/Artists/Years folder groups; zero album art in List View
             folder_icon = Gtk.Image.new_from_icon_name("folder-music-symbolic")
-            folder_icon.set_pixel_size(18)
+            folder_icon.set_pixel_size(16)
             lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
             box.append(folder_icon)
             box.append(lbl)
@@ -443,12 +456,27 @@ class MoobiusWindow(Adw.ApplicationWindow):
             list_item.set_child(box)
             list_item._cell = lbl
 
+    def _set_row_playing_highlight(self, list_item, active: bool):
+        row = list_item.get_child().get_parent() if list_item.get_child() else None
+        if row is not None:
+            if active:
+                row.add_css_class("playing-row")
+            else:
+                row.remove_css_class("playing-row")
+
     def _on_col_bind(self, _factory, list_item, col_id: str):
         item: RowItem = list_item.get_item()
+        is_playing = bool(item.is_playing_track)
+        self._set_row_playing_highlight(list_item, is_playing)
+
         if col_id == "title":
             folder_icon, lbl = list_item._cell
             folder_icon.set_visible(item.is_folder)
             lbl.set_label(item.title)
+            if is_playing:
+                lbl.add_css_class("playing-label")
+            else:
+                lbl.remove_css_class("playing-label")
             return
 
         lbl: Gtk.Label = list_item._cell
@@ -462,6 +490,22 @@ class MoobiusWindow(Adw.ApplicationWindow):
             "bitrate": item.bitrate_text,
         }
         lbl.set_label(val_map.get(col_id, ""))
+        if is_playing:
+            lbl.add_css_class("playing-label")
+        else:
+            lbl.remove_css_class("playing-label")
+
+    def _update_playing_highlight_in_model(self):
+        for i in range(self.model.get_n_items()):
+            item: RowItem = self.model.get_item(i)
+            should_highlight = bool(
+                self.active_track_path
+                and item.track
+                and not item.is_folder
+                and item.track.path == self.active_track_path
+            )
+            if item.is_playing_track != should_highlight:
+                item.is_playing_track = should_highlight
 
     def _on_grid_setup(self, _factory, list_item):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -565,6 +609,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
                 self.tracks.append(t)
                 existing_paths.add(t.path)
                 added = True
+        if added:
+            populate_album_track_totals(self.tracks)
         if persist:
             saved = set(self.settings.get_strv("music-folders"))
             for p in paths:
@@ -726,6 +772,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
             self._displayed_tracks = items
             for idx, track in enumerate(items):
+                is_playing_item = bool(self.active_track_path and track.path == self.active_track_path)
                 row_items.append(
                     RowItem(
                         artist=track.artist,
@@ -734,11 +781,12 @@ class MoobiusWindow(Adw.ApplicationWindow):
                         genre=track.genre,
                         year_text=str(track.year) if track.year else "",
                         duration_text=format_time(track.duration),
-                        track_num_text=str(track.track_num) if track.track_num else "",
+                        track_num_text=format_track_number(track),
                         bitrate_text=f"{track.bitrate} kbps" if track.bitrate else "",
                         is_folder=False,
                         item_index=idx,
                         track=track,
+                        is_playing_track=is_playing_item,
                     )
                 )
 
@@ -756,6 +804,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
         if 0 <= index < len(self.queue):
             self.queue_index = index
             track = self.queue[index]
+            self.active_track_path = track.path
+            self._update_playing_highlight_in_model()
             self.player.load_and_play(track)
             self._update_now_playing_card(track)
 
@@ -771,7 +821,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.np_title_lbl.set_label(track.title)
         year_str = f" ({track.year})" if track.year else ""
         self.np_sub_lbl.set_label(f"{track.artist} • {track.album}{year_str}")
-        tex = get_cover_texture(track.path, 168) if track.has_cover else None
+        tex = get_cover_texture(track.path, 160) if track.has_cover else None
         if tex:
             self.np_picture.set_paintable(tex)
             self.np_fallback_icon.set_visible(False)
@@ -782,6 +832,9 @@ class MoobiusWindow(Adw.ApplicationWindow):
     def _on_player_state_changed(self, _player, is_playing: bool):
         self.play_btn.set_icon_name("media-playback-pause-symbolic" if is_playing else "media-playback-start-symbolic")
         self.np_status_badge.set_label("Playing" if is_playing else "Paused")
+        if self.player.current_track:
+            self.active_track_path = self.player.current_track.path
+            self._update_playing_highlight_in_model()
 
     def _on_player_position(self, _player, pos: float, dur: float):
         self.elapsed_lbl.set_label(format_time(pos))

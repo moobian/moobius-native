@@ -1,4 +1,4 @@
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -25,6 +25,7 @@ class Track:
     year: int
     duration: float
     track_num: int = 0
+    total_tracks: int = 0
     bitrate: int = 0  # kbps
     has_cover: bool = False
     _search_blob: str = field(init=False, repr=False)
@@ -92,6 +93,7 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
     year = 0
     duration = 0.0
     track_num = 0
+    total_tracks = 0
     bitrate = 0
     has_cover = False
 
@@ -118,9 +120,14 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
                             year = int(raw_y)
                             break
                 if "TRCK" in tags and tags["TRCK"].text:
-                    raw_t = str(tags["TRCK"].text[0]).split("/")[0]
+                    parts = str(tags["TRCK"].text[0]).split("/")
+                    raw_t = parts[0].strip()
                     if raw_t.isdigit():
                         track_num = int(raw_t)
+                    if len(parts) > 1:
+                        raw_tot = parts[1].strip()
+                        if raw_tot.isdigit():
+                            total_tracks = int(raw_tot)
                 has_cover = any(
                     getattr(frame, "FrameID", "") == "APIC" and getattr(frame, "data", None)
                     for frame in tags.values()
@@ -137,9 +144,22 @@ def parse_mp3_file(file_path: str) -> Optional[Track]:
         year=year,
         duration=duration,
         track_num=track_num,
+        total_tracks=total_tracks,
         bitrate=bitrate,
         has_cover=has_cover,
     )
+
+
+def populate_album_track_totals(tracks: List[Track]) -> None:
+    album_counts: Counter = Counter()
+    for t in tracks:
+        if t.album and t.album != "Unknown Album":
+            album_counts[(t.album.lower(), t.artist.lower())] += 1
+    for t in tracks:
+        if t.total_tracks <= 0:
+            cnt = album_counts.get((t.album.lower(), t.artist.lower()), 0)
+            if cnt > 0:
+                t.total_tracks = cnt
 
 
 def scan_paths_for_mp3(paths: List[str]) -> List[Track]:
@@ -164,6 +184,7 @@ def scan_paths_for_mp3(paths: List[str]) -> List[Track]:
                             t = parse_mp3_file(full)
                             if t:
                                 tracks.append(t)
+    populate_album_track_totals(tracks)
     return tracks
 
 
