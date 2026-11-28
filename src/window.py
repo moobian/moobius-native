@@ -98,6 +98,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         self.section = "songs"
         self.filter_value: Optional[str] = None
+        self._nav_history: List[Tuple[str, Optional[str]]] = [("songs", None)]
+        self._nav_history_idx: int = 0
         self.sort_field = self.settings.get_string("sort-field")
         self.sort_asc = self.settings.get_boolean("sort-ascending")
         self.search_query = ""
@@ -248,9 +250,28 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_header.add_css_class("main-content-headerbar")
         content_header.set_centering_policy(Adw.CenteringPolicy.LOOSE)
 
-        # Left-aligned header container: expanding search bar + column/sort controls (no category title left of search)
+        # Left-aligned header container: back/forward history arrows + expanding search bar + sort control
         header_left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, hexpand=True)
         header_left_box.set_halign(Gtk.Align.FILL)
+
+        nav_arrows_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        nav_arrows_box.set_valign(Gtk.Align.CENTER)
+
+        self.back_btn = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
+        self.back_btn.add_css_class("flat")
+        self.back_btn.add_css_class("nav-history-btn")
+        self.back_btn.set_sensitive(False)
+        self.back_btn.connect("clicked", lambda *_: self._navigate_back())
+
+        self.forward_btn = Gtk.Button(icon_name="go-next-symbolic", tooltip_text="Forward")
+        self.forward_btn.add_css_class("flat")
+        self.forward_btn.add_css_class("nav-history-btn")
+        self.forward_btn.set_sensitive(False)
+        self.forward_btn.connect("clicked", lambda *_: self._navigate_forward())
+
+        nav_arrows_box.append(self.back_btn)
+        nav_arrows_box.append(self.forward_btn)
+        header_left_box.append(nav_arrows_box)
 
         # Nautilus-style inline search entry expanding across remaining horizontal space
         self.search_entry = Gtk.SearchEntry(placeholder_text="Search Library", hexpand=True)
@@ -260,16 +281,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.search_entry.connect("search-changed", self._on_search_changed)
         self.search_entry.connect("stop-search", self._on_search_stop)
         header_left_box.append(self.search_entry)
-
-        # Button to add/remove columns in List View
-        cols_btn = Gtk.MenuButton(
-            icon_name="columns-symbolic",
-            tooltip_text="Add or Remove Columns",
-        )
-        if not Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon("columns-symbolic"):
-            cols_btn.set_icon_name("view-column-symbolic")
-        cols_btn.set_menu_model(self._build_columns_menu_model())
-        header_left_box.append(cols_btn)
 
         sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
         sort_menu = Gio.Menu()
@@ -787,7 +798,23 @@ class MoobiusWindow(Adw.ApplicationWindow):
         except Exception:
             pass
 
-    def _navigate(self, section: str, filter_value: Optional[str]):
+    def _sync_nav_buttons(self):
+        if hasattr(self, "back_btn"):
+            self.back_btn.set_sensitive(self._nav_history_idx > 0)
+        if hasattr(self, "forward_btn"):
+            self.forward_btn.set_sensitive(self._nav_history_idx + 1 < len(self._nav_history))
+
+    def _record_nav_state(self, section: str, filter_value: Optional[str]):
+        target = (section, filter_value)
+        if self._nav_history and self._nav_history[self._nav_history_idx] == target:
+            self._sync_nav_buttons()
+            return
+        self._nav_history = self._nav_history[: self._nav_history_idx + 1]
+        self._nav_history.append(target)
+        self._nav_history_idx = len(self._nav_history) - 1
+        self._sync_nav_buttons()
+
+    def _apply_nav_state(self, section: str, filter_value: Optional[str]):
         self.section = section
         self.filter_value = filter_value
         if section in self.nav_rows:
@@ -795,12 +822,30 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.nav_list.select_row(self.nav_rows[section])
             self._syncing_nav = False
         self._refresh_view()
+        self._sync_nav_buttons()
+
+    def _navigate_back(self):
+        if self._nav_history_idx > 0:
+            self._nav_history_idx -= 1
+            sec, fval = self._nav_history[self._nav_history_idx]
+            self._apply_nav_state(sec, fval)
+
+    def _navigate_forward(self):
+        if self._nav_history_idx + 1 < len(self._nav_history):
+            self._nav_history_idx += 1
+            sec, fval = self._nav_history[self._nav_history_idx]
+            self._apply_nav_state(sec, fval)
+
+    def _navigate(self, section: str, filter_value: Optional[str]):
+        self._record_nav_state(section, filter_value)
+        self._apply_nav_state(section, filter_value)
 
     def _on_nav_selected(self, _listbox, row):
         if self._syncing_nav or row is None:
             return
         self.section = row.section_key
         self.filter_value = None
+        self._record_nav_state(self.section, self.filter_value)
         self._refresh_view()
 
     def _on_sort_action(self, _action, param):
