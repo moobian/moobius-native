@@ -141,6 +141,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         # --- LEFT SIDEBAR ---
         sidebar_toolbar = Adw.ToolbarView()
         sidebar_header = Adw.HeaderBar()
+        sidebar_header.add_css_class("sidebar-headerbar")
         sidebar_header.set_title_widget(Gtk.Label(label="Moobius", css_classes=["title"]))
 
         add_btn = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Add MP3 Folder or Files (Ctrl+O)")
@@ -244,19 +245,25 @@ class MoobiusWindow(Adw.ApplicationWindow):
         # --- RIGHT CONTENT PANE ---
         content_toolbar = Adw.ToolbarView()
         content_header = Adw.HeaderBar()
+        content_header.add_css_class("main-content-headerbar")
+        content_header.set_centering_policy(Adw.CenteringPolicy.LOOSE)
+
+        # Left-aligned header container: pathbar + expanding search bar + column/sort controls
+        header_left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, hexpand=True)
+        header_left_box.set_halign(Gtk.Align.FILL)
 
         self.pathbar_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         self.pathbar_box.add_css_class("pathbar-box")
-        content_header.set_title_widget(self.pathbar_box)
+        header_left_box.append(self.pathbar_box)
 
-        # Nautilus-style inline search entry in the header bar
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Search…")
+        # Nautilus-style inline search entry taking most of the horizontal space
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Search Library", hexpand=True)
         self.search_entry.add_css_class("nautilus-search-entry")
-        self.search_entry.set_width_chars(18)
-        self.search_entry.set_max_width_chars(24)
+        self.search_entry.set_halign(Gtk.Align.FILL)
+        self.search_entry.set_valign(Gtk.Align.CENTER)
         self.search_entry.connect("search-changed", self._on_search_changed)
         self.search_entry.connect("stop-search", self._on_search_stop)
-        content_header.pack_end(self.search_entry)
+        header_left_box.append(self.search_entry)
 
         # Button to add/remove columns in List View
         cols_btn = Gtk.MenuButton(
@@ -266,7 +273,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         if not Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon("columns-symbolic"):
             cols_btn.set_icon_name("view-column-symbolic")
         cols_btn.set_menu_model(self._build_columns_menu_model())
-        content_header.pack_end(cols_btn)
+        header_left_box.append(cols_btn)
 
         sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
         sort_menu = Gio.Menu()
@@ -280,7 +287,9 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sort_menu.append("Bit Rate", "win.sort::bitrate")
         sort_menu.append("Reverse Order", "win.sort-reverse")
         sort_btn.set_menu_model(sort_menu)
-        content_header.pack_end(sort_btn)
+        header_left_box.append(sort_btn)
+
+        content_header.set_title_widget(header_left_box)
 
         content_toolbar.add_top_bar(content_header)
 
@@ -315,6 +324,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.column_view.add_controller(header_click)
 
         self.list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.list_scrolled.add_css_class("list-scrolled-window")
         self.list_scrolled.set_child(self.column_view)
         content_toolbar.set_content(self.list_scrolled)
 
@@ -384,12 +394,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
         return hbox
 
     def _update_sort_indicators(self):
-        icon_name = "pan-up-symbolic" if self.sort_asc else "pan-down-symbolic"
-        for col_id, icon in self._col_sort_icons.items():
-            active = (col_id == self.sort_field)
-            icon.set_visible(active)
-            if active:
-                icon.set_from_icon_name(icon_name)
+        arrow = " ▲" if self.sort_asc else " ▼"
+        for col_id, base_title, _, _ in COLUMN_DEFS:
+            col = self._columns_by_id.get(col_id)
+            if col is not None:
+                if col_id == self.sort_field:
+                    col.set_title(f"{base_title}{arrow}")
+                else:
+                    col.set_title(base_title)
 
     def _on_column_view_right_click(self, gesture, _n_press, x: float, y: float):
         picked = self.column_view.pick(x, y, Gtk.PickFlags.DEFAULT)
@@ -435,21 +447,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
             col.set_fixed_width(saved_widths.get(col_id, default_w))
             col.set_visible(col_id in self.visible_columns)
 
-            # Custom header widget with sort direction indicator
-            hdr_box = self._make_header_widget(col_id, col_title)
-            col.set_header_menu(None)
-            col.set_title("")
-            # Set custom header widget when available (GTK 4.10+)
-            if hasattr(col, "set_header_menu"):
-                pass
             col_sorter = Gtk.CustomSorter.new(self._make_column_cmp(col_id))
             col.set_sorter(col_sorter)
 
             self.column_view.append_column(col)
             self._columns_by_id[col_id] = col
-
-            # Attach header widget to the column header button if found in hierarchy
-            GLib.idle_add(self._attach_header_widget, col, hdr_box)
 
     def _attach_header_widget(self, col: Gtk.ColumnViewColumn, hdr_box: Gtk.Box) -> bool:
         # In Gtk.ColumnView, header buttons live inside the header box child of column_view

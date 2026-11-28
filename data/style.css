@@ -1,7 +1,15 @@
 /* Moobius GNOME 50 / Libadwaita 1.9 Nautilus-inspired styling */
 
 .nautilus-sidebar {
-  background-color: @sidebar_bg_color;
+  background-color: shade(@window_bg_color, 0.90);
+}
+
+.sidebar-headerbar {
+  background-color: shade(@window_bg_color, 0.90);
+}
+
+.navigation-sidebar {
+  background-color: transparent;
 }
 
 .navigation-sidebar row {
@@ -32,17 +40,31 @@
   background-color: alpha(@window_fg_color, 0.08);
 }
 
+.main-content-headerbar {
+  background-color: @headerbar_bg_color;
+  border-bottom: 1px solid @borders;
+}
+
 .pathbar-box {
   background-color: alpha(@headerbar_fg_color, 0.07);
-  border-radius: 8px;
-  padding: 2px 6px;
+  border-radius: 7px;
+  padding: 1px 6px;
 }
 
 .nautilus-search-entry {
-  min-height: 28px;
-  border-radius: 999px;
+  min-height: 24px;
+  max-height: 26px;
+  border-radius: 6px;
+  padding-top: 0px;
+  padding-bottom: 0px;
   padding-left: 8px;
   padding-right: 8px;
+}
+
+.list-scrolled-window,
+columnview,
+columnview listview {
+  background-color: shade(@view_bg_color, 1.03);
 }
 
 columnview,
