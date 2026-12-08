@@ -1,12 +1,12 @@
-# Building & Packaging Moobius as a GNOME 50 Flatpak
+# Building & Packaging Moobius as a GNOME 51 Flatpak
 
 ## 1. Prerequisites
 
-Install `flatpak` and `flatpak-builder`, then add Flathub and install the **GNOME 50** runtime and SDK:
+Install `flatpak` and `flatpak-builder`, then add Flathub and install the **GNOME 51** runtime and SDK:
 
 ```bash
 flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user -y flathub org.gnome.Platform//50 org.gnome.Sdk//50
+flatpak install --user -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
 ```
 
 ## 2. Automated Flatpak Build & Install

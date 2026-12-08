@@ -4,7 +4,6 @@ gi.require_version('Adw', '1')
 gi.require_version('Gst', '1.0')
 
 from gi.repository import Gtk, Adw, Gio, Gdk, Gst
-from .window import MoobiusWindow
 
 
 class MoobiusApplication(Adw.Application):
@@ -40,6 +39,7 @@ class MoobiusApplication(Adw.Application):
     def do_activate(self):
         win = self.props.active_window
         if not win:
+            from .window import MoobiusWindow
             win = MoobiusWindow(application=self)
         win.present()
 
@@ -54,9 +54,12 @@ class MoobiusApplication(Adw.Application):
         dialog = Adw.AboutDialog(
             application_name="Moobius",
             application_icon="io.github.moobius.Player",
-            developer_name="Moobius Contributors",
-            version=self.version,
-            comments="Nautilus-inspired offline MP3 music player built with GTK 4 and Libadwaita 1.9.",
+            developer_name="Moobian",
+            # version=self.version,
+            version="2.0.0",
+            developers=["Moobian"],
+            copyright="© 2026 Moobian",
+            comments="A Nautilus-inspired offline music player for GNOME.",
             license_type=Gtk.License.GPL_3_0,
         )
         dialog.present(self.props.active_window)

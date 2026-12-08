@@ -5,13 +5,13 @@ APP_ID="io.github.moobius.Player"
 MANIFEST="${APP_ID}.yml"
 BUILD_DIR=".flatpak-build"
 REPO_DIR=".flatpak-repo"
-BUNDLE_FILE="moobius-1.1.9-x86_64.flatpak"
+BUNDLE_FILE="moobius-2.0.0-x86_64.flatpak"
 
-echo "==> Checking GNOME 50 SDK & Platform..."
-if ! flatpak info org.gnome.Sdk//50 >/dev/null 2>&1; then
-    echo "Installing org.gnome.Sdk//50 and org.gnome.Platform//50 from Flathub..."
+echo "==> Checking GNOME 51 SDK & Platform..."
+if ! flatpak info org.gnome.Sdk//51 >/dev/null 2>&1; then
+    echo "Installing org.gnome.Sdk//51 and org.gnome.Platform//51 from Flathub..."
     flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    flatpak install --user -y flathub org.gnome.Platform//50 org.gnome.Sdk//50
+    flatpak install --user -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
 fi
 
 echo "==> Building Moobius Flatpak..."

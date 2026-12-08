@@ -4,28 +4,31 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Moobius</name>
-  <summary>Nautilus-inspired offline MP3 music player for GNOME 50</summary>
+  <summary>A Nautilus-inspired offline MP3 music player for GNOME.</summary>
   <description>
     <p>
-      Moobius is a fast, 100% offline MP3 music player modeled directly after GNOME Files (Nautilus)
-      using GTK 4 and Libadwaita 1.9. Browse your local music library like folders and files across
-      All Songs, Albums, Artists, Years, and your live Play Queue.
+      Moobius is an offline music player inspired by GNOME Files (Nautilus) using GTK 4 and Libadwaita 1.10.
     </p>
     <ul>
-      <li>Nautilus-authentic pathbar, sidebar navigation, and Adwaita Light/Dark styling</li>
-      <li>Ultra-compact text-only List View with sticky sortable, resizable, reorderable, and toggleable columns (Artist, Song, Album, Genre, Year, Duration, Track Number, Bit Rate)</li>
-      <li>Live Now Playing album art card directly beneath Play Queue in the sidebar</li>
+      <li>Nautilus-style pathbar, searchbar, sidebar and navigation, </li>
+      <li>List view, Albums view, Artists view</li>
+      <li>Chronological album by artist sorting</li>
+      <li>Live Now Playing album art card</li>
       <li>Offline ID3v1/ID3v2 metadata and embedded cover art extraction</li>
     </ul>
   </description>
+  
+  <url type="homepage">https://github.com/moobian/moobius-native</url>
+  <url type="bugtracker">https://github.com/moobian/moobius-native/issues</url>
+  
   <launchable type="desktop-id">io.github.moobius.Player.desktop</launchable>
   <provides>
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="1.1.9" date="2026-11-28">
+    <release version="2.0.0" date="2026-12-07">
       <description>
-        <p>GNOME 50 release with ultra-compact GtkColumnView, column visibility toggles, and sticky sorting headers.</p>
+        <p>This release adds GNOME 51 support, MP3 and now FLAC support, chronological artist sorting, album art grids, repeat and shuffle play modes, playlist creation, many UI and performance improvements.</p>
       </description>
     </release>
   </releases>

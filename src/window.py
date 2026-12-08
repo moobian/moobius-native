@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 import threading
 import gi
 gi.require_version("Gtk", "4.0")
@@ -11,6 +11,13 @@ from .library import (
     populate_album_track_totals,
     get_default_music_dir,
     get_cover_texture,
+    clear_texture_cache,
+    trim_texture_cache,
+    set_texture_cache_limit,
+    GRID_TEXTURE_CACHE,
+    DEFAULT_TEXTURE_CACHE,
+    load_playlists,
+    save_playlists,
 )
 from .player import AudioPlayer
 
@@ -43,7 +50,7 @@ COLUMN_DEFS = [
 
 
 class RowItem(GObject.Object):
-    is_playing_track = GObject.Property(type=bool, default=False)
+    playback_state = GObject.Property(type=str, default="none")
 
     def __init__(
         self,
@@ -58,9 +65,9 @@ class RowItem(GObject.Object):
         is_folder: bool = False,
         item_index: int = -1,
         track: Optional[Track] = None,
-        is_playing_track: bool = False,
+        playback_state: str = "none",
     ):
-        super().__init__(is_playing_track=is_playing_track)
+        super().__init__(playback_state=playback_state)
         self.artist = artist
         self.title = title
         self.album = album
@@ -72,6 +79,38 @@ class RowItem(GObject.Object):
         self.is_folder = is_folder
         self.item_index = item_index
         self.track = track
+
+
+
+
+class AlbumGridItem(GObject.Object):
+    playback_state = GObject.Property(type=str, default="none")
+
+    def __init__(
+        self,
+        album: str,
+        artist: str,
+        year: int,
+        tracks: List[Track],
+        cover_path: Optional[str] = None,
+        playback_state: str = "none",
+    ):
+        super().__init__(playback_state=playback_state)
+        self.album = album
+        self.artist = artist
+        self.year = year
+        self.tracks = tracks
+        self.cover_path = cover_path
+
+
+
+
+class ArtistListItem(GObject.Object):
+    def __init__(self, artist: str, album_count: int, track_count: int):
+        super().__init__()
+        self.artist = artist
+        self.album_count = album_count
+        self.track_count = track_count
 
 
 class MoobiusWindow(Adw.ApplicationWindow):
@@ -94,11 +133,13 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._col_actions: Dict[str, Gio.SimpleAction] = {}
         self.active_track_path: Optional[str] = None
         self._syncing_nav = False
+        self._syncing_sorter = False
         self._scan_lock = threading.Lock()
 
         self.section = "songs"
-        self.filter_value: Optional[str] = None
-        self._nav_history: List[Tuple[str, Optional[str]]] = [("songs", None)]
+        self.filter_value: Any = None
+        self.playlists: Dict[str, List[str]] = load_playlists()
+        self._nav_history: List[Tuple[str, Any]] = [("songs", None)]
         self._nav_history_idx: int = 0
         self.sort_field = self.settings.get_string("sort-field") or "artist_chronological"
         self.sort_asc = self.settings.get_boolean("sort-ascending")
@@ -106,6 +147,10 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._seeking = False
         self.repeat_mode: str = "off"  # "off", "album", "track"
         self.shuffle_enabled: bool = False
+        self.show_remaining_time: bool = False
+        self._last_pos: float = 0.0
+        self._last_dur: float = 0.0
+        self._all_songs_scroll_v: float = 0.0
 
         valid_ids = {cid for cid, _, _, _ in COLUMN_DEFS}
         saved_vis = [cid for cid in self.settings.get_strv("visible-columns") if cid in valid_ids]
@@ -148,16 +193,12 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sidebar_header.add_css_class("sidebar-headerbar")
         sidebar_header.set_title_widget(Gtk.Label(label="Moobius", css_classes=["title"]))
 
-        add_btn = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Add MP3 Folder or Files (Ctrl+O)")
-        add_btn.connect("clicked", lambda *_: self._open_file_dialog())
-        sidebar_header.pack_start(add_btn)
-
         menu_btn = Gtk.MenuButton(icon_name="open-menu-symbolic", tooltip_text="Main Menu")
         menu = Gio.Menu()
-        menu.append("Open MP3 Files…", "win.open-files")
+        menu.append("Open MP3 or FLAC files…", "win.open-files")
         menu.append("Open Music Folder…", "win.open-folder")
-        menu.append("Reset Column Layout", "win.reset-columns")
         menu.append("About Moobius", "app.about")
+        menu.append("Quit", "app.quit")
         menu_btn.set_menu_model(menu)
         sidebar_header.pack_end(menu_btn)
         sidebar_toolbar.add_top_bar(sidebar_header)
@@ -174,7 +215,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
             ("songs", "All Songs", "folder-music-symbolic"),
             ("albums", "Albums", "media-optical-symbolic"),
             ("artists", "Artists", "avatar-default-symbolic"),
-            ("queue", "Play Queue", "view-list-symbolic"),
+            ("playlists", "Playlists", "emblem-documents-symbolic"),
         ]
         self.nav_rows = {}
         for key, label_text, icon_name in nav_items:
@@ -191,6 +232,31 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
         sidebar_box.append(self.nav_list)
 
+        # Playlist action bar (Create / Rename / Delete / Add Track)
+        playlist_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        playlist_bar.set_margin_start(10)
+        playlist_bar.set_margin_end(10)
+        playlist_bar.set_margin_top(4)
+        playlist_bar.set_margin_bottom(2)
+
+        new_pl_btn = Gtk.Button(label="New Playlist", tooltip_text="Create Playlist")
+        new_pl_btn.add_css_class("flat")
+        new_pl_btn.set_hexpand(True)
+        new_pl_btn.connect("clicked", lambda *_: self._prompt_create_playlist())
+
+        add_to_pl_btn = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Add Selected Track to Playlist")
+        add_to_pl_btn.add_css_class("flat")
+        add_to_pl_btn.connect("clicked", lambda *_: self._prompt_add_selected_to_playlist())
+
+        manage_pl_btn = Gtk.Button(icon_name="document-edit-symbolic", tooltip_text="Modify or Delete Playlists")
+        manage_pl_btn.add_css_class("flat")
+        manage_pl_btn.connect("clicked", lambda *_: self._prompt_manage_playlists())
+
+        playlist_bar.append(new_pl_btn)
+        playlist_bar.append(add_to_pl_btn)
+        playlist_bar.append(manage_pl_btn)
+        sidebar_box.append(playlist_bar)
+
         # Separator line directly under Play Queue
         sidebar_sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
         sidebar_sep.add_css_class("sidebar-separator")
@@ -203,6 +269,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
         # --- NOW PLAYING ALBUM ART CARD AT BOTTOM OF SIDEBAR ---
         self.np_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.np_card.add_css_class("now-playing-sidebar-card")
+        self.np_card.set_tooltip_text("Double-click to open album")
+        np_double_click = Gtk.GestureClick.new()
+        np_double_click.set_button(Gdk.BUTTON_PRIMARY)
+        np_double_click.connect("pressed", self._on_np_card_pressed)
+        self.np_card.add_controller(np_double_click)
 
         art_overlay = Gtk.Overlay()
         self.np_picture = Gtk.Picture()
@@ -216,12 +287,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.np_fallback_icon.set_opacity(0.45)
         art_overlay.add_overlay(self.np_fallback_icon)
 
-        self.np_status_badge = Gtk.Label(label="Stopped")
+        self.np_status_badge = Gtk.Image.new_from_icon_name("media-playback-start-symbolic")
+        self.np_status_badge.set_pixel_size(13)
         self.np_status_badge.add_css_class("pill-badge")
         self.np_status_badge.set_halign(Gtk.Align.START)
         self.np_status_badge.set_valign(Gtk.Align.END)
         self.np_status_badge.set_margin_start(8)
         self.np_status_badge.set_margin_bottom(8)
+        self.np_status_badge.set_visible(False)
         art_overlay.add_overlay(self.np_status_badge)
 
         self.np_card.append(art_overlay)
@@ -235,10 +308,6 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.np_sub_lbl.add_css_class("caption")
         self.np_card.append(self.np_sub_lbl)
 
-        click_gesture = Gtk.GestureClick.new()
-        click_gesture.connect("released", lambda *_: self._navigate("queue", None))
-        self.np_card.add_controller(click_gesture)
-
         sidebar_box.append(self.np_card)
         sidebar_toolbar.set_content(sidebar_box)
 
@@ -249,7 +318,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         content_toolbar = Adw.ToolbarView()
         content_header = Adw.HeaderBar()
         content_header.add_css_class("main-content-headerbar")
-        content_header.set_centering_policy(Adw.CenteringPolicy.STRICT)
+        content_header.set_centering_policy(Adw.CenteringPolicy.LOOSE)
 
         nav_arrows_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         nav_arrows_box.add_css_class("nav-arrows-box")
@@ -272,23 +341,25 @@ class MoobiusWindow(Adw.ApplicationWindow):
         nav_arrows_box.append(self.forward_btn)
         content_header.pack_start(nav_arrows_box)
 
-        # Wide search bar centered between history buttons and sort button
+        # Search bar positioned closer to history controls using loose centering
         search_center_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, hexpand=True)
-        search_center_box.set_halign(Gtk.Align.CENTER)
+        search_center_box.set_halign(Gtk.Align.FILL)
         search_center_box.set_valign(Gtk.Align.CENTER)
+        search_center_box.set_margin_start(8)
+        search_center_box.set_margin_end(8)
 
         self.search_entry = Gtk.SearchEntry(placeholder_text="Search Library", hexpand=True)
         self.search_entry.add_css_class("nautilus-search-entry")
-        self.search_entry.set_width_chars(38)
-        self.search_entry.set_size_request(420, -1)
-        self.search_entry.set_halign(Gtk.Align.CENTER)
+        self.search_entry.set_width_chars(32)
+        self.search_entry.set_size_request(320, -1)
+        self.search_entry.set_halign(Gtk.Align.FILL)
         self.search_entry.set_valign(Gtk.Align.CENTER)
         self.search_entry.connect("search-changed", self._on_search_changed)
         self.search_entry.connect("stop-search", self._on_search_stop)
         search_center_box.append(self.search_entry)
         content_header.set_title_widget(search_center_box)
 
-        sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
+        self.sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic", tooltip_text="Sort Options")
         sort_menu = Gio.Menu()
         sort_menu.append("Artist Chronological", "win.sort::artist_chronological")
         sort_menu.append("Artist", "win.sort::artist")
@@ -300,8 +371,10 @@ class MoobiusWindow(Adw.ApplicationWindow):
         sort_menu.append("Track", "win.sort::track_num")
         sort_menu.append("Bit Rate", "win.sort::bitrate")
         sort_menu.append("Reverse Order", "win.sort-reverse")
-        sort_btn.set_menu_model(sort_menu)
-        content_header.pack_end(sort_btn)
+        sort_menu.append("Fit Columns to Window", "win.fit-columns-to-window")
+        sort_menu.append("Reset Column Layout", "win.reset-columns")
+        self.sort_btn.set_menu_model(sort_menu)
+        content_header.pack_end(self.sort_btn)
 
         content_toolbar.add_top_bar(content_header)
 
@@ -346,10 +419,97 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._drag_start_x: float = 0.0
         self._drag_last_step: int = 0
 
+        self.content_stack = Gtk.Stack(vexpand=True, hexpand=True)
+        self.content_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+
         self.list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         self.list_scrolled.add_css_class("list-scrolled-window")
         self.list_scrolled.set_child(self.column_view)
-        content_toolbar.set_content(self.list_scrolled)
+        self.content_stack.add_named(self.list_scrolled, "list")
+
+        # --- ALBUMS GRID VIEW (128x128 cards, no column headers) ---
+        self.album_grid_model = Gio.ListStore.new(AlbumGridItem)
+        self.album_grid_selection = Gtk.SingleSelection.new(self.album_grid_model)
+        grid_factory = Gtk.SignalListItemFactory()
+        grid_factory.connect("setup", self._on_album_grid_setup)
+        grid_factory.connect("bind", self._on_album_grid_bind)
+        grid_factory.connect("unbind", self._on_album_grid_unbind)
+
+        self.album_grid_view = Gtk.GridView.new(self.album_grid_selection, grid_factory)
+        self.album_grid_view.add_css_class("album-grid-view")
+        self.album_grid_view.set_single_click_activate(False)
+        self.album_grid_view.set_min_columns(2)
+        self.album_grid_view.set_max_columns(12)
+        self.album_grid_view.connect("activate", self._on_album_grid_activate)
+
+        self.album_grid_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.album_grid_scrolled.add_css_class("list-scrolled-window")
+        self.album_grid_scrolled.set_child(self.album_grid_view)
+        self.content_stack.add_named(self.album_grid_scrolled, "album_grid")
+
+        # --- ALBUM DETAIL VIEW (Left: album card; Right: ordered track list with #, title, time) ---
+        self.album_detail_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24, vexpand=True, hexpand=True)
+        self.album_detail_box.add_css_class("album-detail-view")
+
+        left_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        left_card.set_size_request(240, -1)
+        left_card.set_valign(Gtk.Align.START)
+
+        detail_overlay = Gtk.Overlay()
+        self.detail_art_picture = Gtk.Picture()
+        self.detail_art_picture.set_size_request(220, 220)
+        self.detail_art_picture.set_content_fit(Gtk.ContentFit.COVER)
+        self.detail_art_picture.add_css_class("album-detail-art")
+        detail_overlay.set_child(self.detail_art_picture)
+
+        self.detail_art_fallback = Gtk.Image.new_from_icon_name("media-optical-symbolic")
+        self.detail_art_fallback.set_pixel_size(72)
+        self.detail_art_fallback.set_opacity(0.45)
+        detail_overlay.add_overlay(self.detail_art_fallback)
+        left_card.append(detail_overlay)
+
+        self.detail_album_lbl = Gtk.Label(xalign=0, wrap=True, max_width_chars=24)
+        self.detail_album_lbl.add_css_class("title-2")
+        left_card.append(self.detail_album_lbl)
+
+        self.detail_artist_lbl = Gtk.Label(xalign=0, wrap=True, max_width_chars=26)
+        self.detail_artist_lbl.add_css_class("heading")
+        left_card.append(self.detail_artist_lbl)
+
+        self.detail_year_lbl = Gtk.Label(xalign=0)
+        self.detail_year_lbl.add_css_class("dim-label")
+        left_card.append(self.detail_year_lbl)
+
+        self.album_detail_box.append(left_card)
+
+        right_tracks_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.album_detail_listbox = Gtk.ListBox()
+        self.album_detail_listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.album_detail_listbox.add_css_class("album-detail-track-list")
+        self.album_detail_listbox.connect("row-activated", self._on_album_detail_row_activated)
+        right_tracks_scrolled.set_child(self.album_detail_listbox)
+        self.album_detail_box.append(right_tracks_scrolled)
+
+        self.content_stack.add_named(self.album_detail_box, "album_detail")
+
+        # --- ARTIST MEDIUM LIST VIEW (No column headers, sorted by artist name) ---
+        self.artist_list_model = Gio.ListStore.new(ArtistListItem)
+        self.artist_list_selection = Gtk.SingleSelection.new(self.artist_list_model)
+        artist_factory = Gtk.SignalListItemFactory()
+        artist_factory.connect("setup", self._on_artist_list_setup)
+        artist_factory.connect("bind", self._on_artist_list_bind)
+
+        self.artist_list_view = Gtk.ListView.new(self.artist_list_selection, artist_factory)
+        self.artist_list_view.add_css_class("artist-list-view")
+        self.artist_list_view.set_single_click_activate(False)
+        self.artist_list_view.connect("activate", self._on_artist_list_activate)
+
+        self.artist_list_scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.artist_list_scrolled.add_css_class("list-scrolled-window")
+        self.artist_list_scrolled.set_child(self.artist_list_view)
+        self.content_stack.add_named(self.artist_list_scrolled, "artist_list")
+
+        content_toolbar.set_content(self.content_stack)
 
         # --- BOTTOM TRANSPORT BAR ---
         transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -372,11 +532,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
         controls_box.append(self.next_btn)
         transport.append(controls_box)
 
-        self.elapsed_lbl = Gtk.Label(label="0:00", width_chars=5)
+        self.elapsed_lbl = Gtk.Label(label="0:00", width_chars=6)
         self.elapsed_lbl.add_css_class("numeric")
+        self.elapsed_lbl.add_css_class("elapsed-toggle-label")
+        self.elapsed_lbl.set_tooltip_text("Click to toggle Elapsed / Remaining time")
+        elapsed_click = Gtk.GestureClick.new()
+        elapsed_click.set_button(Gdk.BUTTON_PRIMARY)
+        elapsed_click.connect("pressed", self._on_elapsed_clicked)
+        self.elapsed_lbl.add_controller(elapsed_click)
         transport.append(self.elapsed_lbl)
 
         self.scrub_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.scrub_scale.add_css_class("track-scrub-scale")
         self.scrub_scale.set_draw_value(False)
         self.scrub_scale.set_hexpand(True)
         self.scrub_scale.connect("change-value", self._on_scrub_change_value)
@@ -421,6 +588,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         transport.append(Gtk.Image.new_from_icon_name("audio-volume-high-symbolic"))
 
         self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.02)
+        self.vol_scale.add_css_class("volume-control-scale")
         self.vol_scale.set_draw_value(False)
         self.vol_scale.set_size_request(100, -1)
         self.vol_scale.set_value(self.settings.get_double("volume"))
@@ -449,14 +617,32 @@ class MoobiusWindow(Adw.ApplicationWindow):
         return hbox
 
     def _update_sort_indicators(self):
-        arrow = " ▲" if self.sort_asc else " ▼"
         for col_id, base_title, _, _ in COLUMN_DEFS:
             col = self._columns_by_id.get(col_id)
             if col is not None:
-                if col_id == self.sort_field:
-                    col.set_title(f"{base_title}{arrow}")
-                else:
-                    col.set_title(base_title)
+                col.set_title(base_title)
+
+        sorter = self.column_view.get_sorter()
+        if sorter is not None:
+            if self.sort_field in self._columns_by_id:
+                target_col = self._columns_by_id[self.sort_field]
+                gtk_order = Gtk.SortType.ASCENDING if self.sort_asc else Gtk.SortType.DESCENDING
+                if (
+                    sorter.get_primary_sort_column() is not target_col
+                    or sorter.get_primary_sort_order() != gtk_order
+                ):
+                    self._syncing_sorter = True
+                    try:
+                        self.column_view.sort_by_column(target_col, gtk_order)
+                    finally:
+                        self._syncing_sorter = False
+            else:
+                if sorter.get_primary_sort_column() is not None:
+                    self._syncing_sorter = True
+                    try:
+                        self.column_view.sort_by_column(None, Gtk.SortType.ASCENDING)
+                    finally:
+                        self._syncing_sorter = False
 
     def _on_column_view_right_click(self, gesture, _n_press, x: float, y: float):
         picked = self.column_view.pick(x, y, Gtk.PickFlags.DEFAULT)
@@ -493,6 +679,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
             factory = Gtk.SignalListItemFactory()
             factory.connect("setup", self._on_col_setup, col_id)
             factory.connect("bind", self._on_col_bind, col_id)
+            factory.connect("unbind", self._on_col_unbind)
 
             col = Gtk.ColumnViewColumn.new(col_title, factory)
             col.set_header_menu(None)
@@ -507,6 +694,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
 
             self.column_view.append_column(col)
             self._columns_by_id[col_id] = col
+
+        self._ensure_edge_spacer_column()
 
     def _attach_header_widget(self, col: Gtk.ColumnViewColumn, hdr_box: Gtk.Box) -> bool:
         # In Gtk.ColumnView, header buttons live inside the header box child of column_view
@@ -575,6 +764,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
         return _cmp
 
     def _on_column_sorter_changed(self, sorter, _change):
+        if getattr(self, "_syncing_sorter", False):
+            return
         primary = sorter.get_primary_sort_column()
         if primary is not None:
             col_id = primary.get_id()
@@ -584,8 +775,91 @@ class MoobiusWindow(Adw.ApplicationWindow):
                 self.sort_asc = (order == Gtk.SortType.ASCENDING)
                 self.settings.set_string("sort-field", self.sort_field)
                 self.settings.set_boolean("sort-ascending", self.sort_asc)
-                self._update_sort_indicators()
                 self._refresh_view()
+
+    def _ensure_edge_spacer_column(self):
+        edge_id = "__edge_spacer__"
+        cols = self.column_view.get_columns()
+        existing = self._columns_by_id.get(edge_id)
+        if existing is None:
+            factory = Gtk.SignalListItemFactory()
+            factory.connect("setup", lambda _f, li: li.set_child(Gtk.Box(hexpand=False)))
+            factory.connect("bind", lambda _f, _li: None)
+            col = Gtk.ColumnViewColumn.new("", factory)
+            col.set_id(edge_id)
+            col.set_resizable(False)
+            col.set_expand(False)
+            col.set_fixed_width(2)
+            col.set_visible(True)
+            self.column_view.append_column(col)
+            self._columns_by_id[edge_id] = col
+        else:
+            existing.set_resizable(False)
+            existing.set_expand(False)
+            existing.set_fixed_width(2)
+            existing.set_visible(True)
+            last_idx = cols.get_n_items() - 1
+            if last_idx >= 0 and cols.get_item(last_idx) is not existing:
+                self.column_view.remove_column(existing)
+                self.column_view.append_column(existing)
+
+    def _fit_columns_to_window(self):
+        if self.section in ("albums", "artists"):
+            return
+        alloc_w = self.list_scrolled.get_width()
+        if alloc_w <= 0:
+            alloc_w = self.column_view.get_width()
+        if alloc_w <= 0:
+            alloc_w = max(600, self.get_default_size()[0] - 260)
+
+        edge_col = self._columns_by_id.get("__edge_spacer__")
+        edge_w = edge_col.get_fixed_width() if edge_col is not None else 2
+        usable_w = max(240, alloc_w - max(0, edge_w) - 6)
+
+        vis_cols: List[Gtk.ColumnViewColumn] = []
+        cols = self.column_view.get_columns()
+        for i in range(cols.get_n_items()):
+            c = cols.get_item(i)
+            cid = c.get_id() or ""
+            if cid != "__edge_spacer__" and c.get_visible():
+                vis_cols.append(c)
+
+        if not vis_cols:
+            return
+
+        min_widths = {
+            "artist": 90,
+            "title": 120,
+            "album": 90,
+            "genre": 70,
+            "year": 56,
+            "duration": 64,
+            "track_num": 64,
+            "bitrate": 72,
+        }
+        weights = {
+            "artist": 1.35,
+            "title": 1.9,
+            "album": 1.4,
+            "genre": 0.9,
+            "year": 0.55,
+            "duration": 0.65,
+            "track_num": 0.7,
+            "bitrate": 0.75,
+        }
+
+        bases = {c.get_id(): min_widths.get(c.get_id(), 64) for c in vis_cols}
+        total_base = sum(bases.values())
+        extra = max(0, usable_w - total_base)
+        total_weight = sum(weights.get(c.get_id(), 1.0) for c in vis_cols) or 1.0
+
+        for c in vis_cols:
+            cid = c.get_id() or ""
+            share = int(extra * (weights.get(cid, 1.0) / total_weight))
+            c.set_fixed_width(bases[cid] + share)
+
+        self._ensure_edge_spacer_column()
+        self._save_column_state()
 
     def _reset_columns(self):
         while self.column_view.get_columns().get_n_items() > 0:
@@ -608,7 +882,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         for i in range(cols.get_n_items()):
             col = cols.get_item(i)
             cid = col.get_id()
-            if cid:
+            if cid and cid != "__edge_spacer__":
                 order.append(cid)
         if order:
             self.settings.set_strv("column-order", order)
@@ -620,7 +894,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
         for i in range(cols.get_n_items()):
             col = cols.get_item(i)
             cid = col.get_id()
-            if cid:
+            if cid and cid != "__edge_spacer__":
                 order.append(cid)
                 w = col.get_fixed_width()
                 if w > 0:
@@ -646,6 +920,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
             box.append(lbl)
             list_item.set_child(box)
             list_item._cell = (folder_icon, lbl)
+            list_item._cell_lbl = lbl
         else:
             right_align = col_id in ("year", "duration", "track_num", "bitrate")
             lbl = Gtk.Label(xalign=1.0 if right_align else 0.0, hexpand=True, ellipsize=3)
@@ -656,57 +931,122 @@ class MoobiusWindow(Adw.ApplicationWindow):
             box.append(lbl)
             list_item.set_child(box)
             list_item._cell = lbl
+            list_item._cell_lbl = lbl
 
-    def _set_row_playing_highlight(self, list_item, active: bool):
-        row = list_item.get_child().get_parent() if list_item.get_child() else None
-        if row is not None:
-            if active:
-                row.add_css_class("playing-row")
-            else:
-                row.remove_css_class("playing-row")
+        box.connect("map", self._on_cell_box_mapped, list_item)
+
+    def _on_cell_box_mapped(self, box: Gtk.Box, list_item):
+        item = list_item.get_item()
+        if item is not None:
+            state = item.playback_state or "none"
+            self._apply_row_state_classes(box.get_parent(), state)
+
+    def _current_playback_state(self) -> str:
+        if not self.active_track_path:
+            return "none"
+        return "playing" if self.player.is_playing else "paused"
+
+    def _apply_row_state_classes(self, widget: Optional[Gtk.Widget], state: str):
+        if widget is None:
+            return
+        widget.remove_css_class("active-playing-row")
+        widget.remove_css_class("active-paused-row")
+        if state == "playing":
+            widget.add_css_class("active-playing-row")
+        elif state == "paused":
+            widget.add_css_class("active-paused-row")
+
+    def _apply_label_state_classes(self, lbl: Gtk.Label, state: str):
+        lbl.remove_css_class("active-playing-label")
+        lbl.remove_css_class("active-paused-label")
+        if state == "playing":
+            lbl.add_css_class("active-playing-label")
+        elif state == "paused":
+            lbl.add_css_class("active-paused-label")
+
+    def _sync_list_item_playback_style(self, list_item):
+        item: Optional[RowItem] = list_item.get_item()
+        state = (item.playback_state or "none") if item is not None else "none"
+        box = list_item.get_child()
+        row = box.get_parent() if box is not None else None
+        self._apply_row_state_classes(row, state)
+        lbl: Optional[Gtk.Label] = getattr(list_item, "_cell_lbl", None)
+        if lbl is not None:
+            self._apply_label_state_classes(lbl, state)
+
+    def _on_col_unbind(self, _factory, list_item):
+        old_item = getattr(list_item, "_bound_item", None)
+        old_hid = getattr(list_item, "_bound_hid", None)
+        if old_item is not None and old_hid:
+            try:
+                old_item.disconnect(old_hid)
+            except Exception:
+                pass
+        list_item._bound_item = None
+        list_item._bound_hid = None
 
     def _on_col_bind(self, _factory, list_item, col_id: str):
+        self._on_col_unbind(_factory, list_item)
         item: RowItem = list_item.get_item()
-        is_playing = bool(item.is_playing_track)
-        self._set_row_playing_highlight(list_item, is_playing)
+        list_item._bound_item = item
+        list_item._bound_hid = item.connect(
+            "notify::playback-state",
+            lambda *_args, li=list_item: self._sync_list_item_playback_style(li),
+        )
 
         if col_id == "title":
             folder_icon, lbl = list_item._cell
             folder_icon.set_visible(item.is_folder)
             lbl.set_label(item.title)
-            if is_playing:
-                lbl.add_css_class("playing-label")
-            else:
-                lbl.remove_css_class("playing-label")
-            return
-
-        lbl: Gtk.Label = list_item._cell
-        val_map = {
-            "artist": item.artist,
-            "album": item.album,
-            "genre": item.genre,
-            "year": item.year_text,
-            "duration": item.duration_text,
-            "track_num": item.track_num_text,
-            "bitrate": item.bitrate_text,
-        }
-        lbl.set_label(val_map.get(col_id, ""))
-        if is_playing:
-            lbl.add_css_class("playing-label")
         else:
-            lbl.remove_css_class("playing-label")
+            lbl: Gtk.Label = list_item._cell
+            val_map = {
+                "artist": item.artist,
+                "album": item.album,
+                "genre": item.genre,
+                "year": item.year_text,
+                "duration": item.duration_text,
+                "track_num": item.track_num_text,
+                "bitrate": item.bitrate_text,
+            }
+            lbl.set_label(val_map.get(col_id, ""))
+
+        self._sync_list_item_playback_style(list_item)
 
     def _update_playing_highlight_in_model(self):
+        cur_state = self._current_playback_state()
         for i in range(self.model.get_n_items()):
             item: RowItem = self.model.get_item(i)
-            should_highlight = bool(
-                self.active_track_path
-                and item.track
-                and not item.is_folder
-                and item.track.path == self.active_track_path
+            target_state = (
+                cur_state
+                if (
+                    self.active_track_path
+                    and item.track
+                    and not item.is_folder
+                    and item.track.path == self.active_track_path
+                )
+                else "none"
             )
-            if item.is_playing_track != should_highlight:
-                item.is_playing_track = should_highlight
+            if item.playback_state != target_state:
+                item.playback_state = target_state
+
+        if hasattr(self, "album_detail_listbox"):
+            row = self.album_detail_listbox.get_first_child()
+            while row is not None:
+                t_path = getattr(row, "track_path", None)
+                row_state = cur_state if (self.active_track_path and t_path == self.active_track_path) else "none"
+                self._apply_row_state_classes(row, row_state)
+                hbox = row.get_child()
+                if isinstance(hbox, Gtk.Box):
+                    child_lbl = hbox.get_first_child()
+                    while child_lbl is not None:
+                        if isinstance(child_lbl, Gtk.Label) and child_lbl.get_hexpand():
+                            self._apply_label_state_classes(child_lbl, row_state)
+                        child_lbl = child_lbl.get_next_sibling()
+                row = row.get_next_sibling()
+
+        if hasattr(self, "album_grid_model"):
+            self._update_album_grid_active_highlight()
 
     def _on_list_activate(self, _view, position: int):
         item: RowItem = self.model.get_item(position)
@@ -730,17 +1070,21 @@ class MoobiusWindow(Adw.ApplicationWindow):
         reset_cols_act.connect("activate", lambda *_: self._reset_columns())
         self.add_action(reset_cols_act)
 
+        fit_cols_act = Gio.SimpleAction.new("fit-columns-to-window", None)
+        fit_cols_act.connect("activate", lambda *_: self._fit_columns_to_window())
+        self.add_action(fit_cols_act)
+
         focus_search_act = Gio.SimpleAction.new("focus-search", None)
         focus_search_act.connect("activate", lambda *_: self.search_entry.grab_focus())
         self.add_action(focus_search_act)
 
-        sort_act = Gio.SimpleAction.new("sort", GLib.VariantType.new("s"))
-        sort_act.connect("activate", self._on_sort_action)
-        self.add_action(sort_act)
+        self.sort_act = Gio.SimpleAction.new("sort", GLib.VariantType.new("s"))
+        self.sort_act.connect("activate", self._on_sort_action)
+        self.add_action(self.sort_act)
 
-        rev_act = Gio.SimpleAction.new("sort-reverse", None)
-        rev_act.connect("activate", lambda *_: self._toggle_sort_order())
-        self.add_action(rev_act)
+        self.rev_act = Gio.SimpleAction.new("sort-reverse", None)
+        self.rev_act.connect("activate", lambda *_: self._toggle_sort_order())
+        self.add_action(self.rev_act)
 
         for col_id, _, _, _ in COLUMN_DEFS:
             is_vis = col_id in self.visible_columns
@@ -807,9 +1151,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
     def _open_file_dialog(self):
         dialog = Gtk.FileDialog(title="Select MP3 Files")
         ff = Gtk.FileFilter()
-        ff.set_name("MP3 Audio (*.mp3)")
+        ff.set_name("Audio Files (*.mp3, *.flac)")
         ff.add_pattern("*.mp3")
         ff.add_pattern("*.MP3")
+        ff.add_pattern("*.flac")
+        ff.add_pattern("*.FLAC")
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(ff)
         dialog.set_filters(filters)
@@ -852,6 +1198,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._sync_nav_buttons()
 
     def _apply_nav_state(self, section: str, filter_value: Optional[str]):
+        if self.section == "songs" and section != "songs":
+            self._save_all_songs_scroll_position()
         self.section = section
         self.filter_value = filter_value
         if section in self.nav_rows:
@@ -880,12 +1228,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
     def _on_nav_selected(self, _listbox, row):
         if self._syncing_nav or row is None:
             return
-        self.section = row.section_key
-        self.filter_value = None
-        self._record_nav_state(self.section, self.filter_value)
-        self._refresh_view()
+        if self.section == "songs" and row.section_key != "songs":
+            self._save_all_songs_scroll_position()
+        target_section = row.section_key
+        self._record_nav_state(target_section, None)
+        if self.section != target_section or self.filter_value is not None:
+            self._apply_nav_state(target_section, None)
+        else:
+            self._refresh_view()
 
     def _on_sort_action(self, _action, param):
+        if self.section in ("albums", "artists"):
+            return
         field = param.get_string()
         if self.sort_field == field:
             self.sort_asc = not self.sort_asc
@@ -898,6 +1252,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self._refresh_view()
 
     def _toggle_sort_order(self):
+        if self.section in ("albums", "artists"):
+            return
         self.sort_asc = not self.sort_asc
         self.settings.set_boolean("sort-ascending", self.sort_asc)
         self._update_sort_indicators()
@@ -915,7 +1271,7 @@ class MoobiusWindow(Adw.ApplicationWindow):
     def _sorted_tracks(self, items: List[Track]) -> List[Track]:
         q = self.search_query
         if q:
-            items = [t for t in items if q in t._search_blob]
+            items = [t for t in items if t.matches_query(q)]
         key_fn = {
             "artist_chronological": lambda t: t._artist_chronological_key,
             "artist": lambda t: t._artist_key,
@@ -984,10 +1340,12 @@ class MoobiusWindow(Adw.ApplicationWindow):
                 break
         if cur_idx < 0:
             return
-        target_idx = max(0, min(n - 1, cur_idx + delta))
+        max_idx = max(0, n - 2) if self._columns_by_id.get("__edge_spacer__") else max(0, n - 1)
+        target_idx = max(0, min(max_idx, cur_idx + delta))
         if target_idx != cur_idx:
             self.column_view.remove_column(self._drag_col)
             self.column_view.insert_column(target_idx, self._drag_col)
+            self._ensure_edge_spacer_column()
             self._save_column_order()
 
     def _on_col_drag_end(self, _gesture, _offset_x: float, _offset_y: float):
@@ -1015,44 +1373,554 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.pathbar_box.append(Gtk.Label(label="/", css_classes=["dim-label"]))
             self.pathbar_box.append(Gtk.Button(label=self.filter_value, css_classes=["flat"]))
 
+    def _tracks_by_path(self) -> Dict[str, Track]:
+        return {t.path: t for t in self.tracks}
+
+    def _save_playlists_now(self):
+        save_playlists(self.playlists)
+
+    def _prompt_create_playlist(self):
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="New Playlist",
+            body="Enter a name for the new playlist.",
+        )
+        entry = Gtk.Entry(placeholder_text="Playlist name")
+        entry.set_activates_default(True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("create", "Create")
+        dialog.set_response_appearance("create", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("create")
+
+        def _on_resp(_d, resp_id: str):
+            if resp_id == "create":
+                name = entry.get_text().strip()
+                if name:
+                    self.playlists.setdefault(name, [])
+                    self._save_playlists_now()
+                    self._navigate("playlists", name)
+
+        dialog.connect("response", _on_resp)
+        dialog.present()
+
+    def _get_selected_track(self) -> Optional[Track]:
+        pos = self.selection_model.get_selected()
+        if pos != Gtk.INVALID_LIST_POSITION and pos < self.model.get_n_items():
+            item: RowItem = self.model.get_item(pos)
+            if item and item.track and not item.is_folder:
+                return item.track
+        return None
+
+    def _prompt_add_selected_to_playlist(self):
+        track = self._get_selected_track()
+        if not track:
+            track = self.player.current_track
+        if not track:
+            return
+        if not self.playlists:
+            self.playlists["Favorites"] = [track.path]
+            self._save_playlists_now()
+            return
+
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Add to Playlist",
+            body=f"Choose a playlist for “{track.title}”.",
+        )
+        listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        pl_names = sorted(self.playlists.keys())
+        for name in pl_names:
+            row = Gtk.ListBoxRow(child=Gtk.Label(label=name, xalign=0, margin_start=8, margin_end=8, margin_top=6, margin_bottom=6))
+            listbox.append(row)
+        listbox.select_row(listbox.get_row_at_index(0))
+        dialog.set_extra_child(listbox)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("add", "Add")
+        dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED)
+
+        def _on_resp(_d, resp_id: str):
+            if resp_id == "add":
+                sel_row = listbox.get_selected_row()
+                if sel_row is not None:
+                    idx = sel_row.get_index()
+                    if 0 <= idx < len(pl_names):
+                        pl_name = pl_names[idx]
+                        if track.path not in self.playlists[pl_name]:
+                            self.playlists[pl_name].append(track.path)
+                            self._save_playlists_now()
+                            if self.section == "playlists" and self.filter_value == pl_name:
+                                self._refresh_view()
+
+        dialog.connect("response", _on_resp)
+        dialog.present()
+
+    def _prompt_manage_playlists(self):
+        if not self.playlists:
+            self._prompt_create_playlist()
+            return
+
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Manage Playlists",
+            body="Select a playlist to rename, remove a track, or delete.",
+        )
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        pl_names = sorted(self.playlists.keys())
+        pl_combo = Gtk.ComboBoxText()
+        for name in pl_names:
+            pl_combo.append_text(name)
+        pl_combo.set_active(0)
+        box.append(pl_combo)
+
+        rename_entry = Gtk.Entry(placeholder_text="New playlist name (optional)")
+        rename_entry.set_text(pl_names[0])
+        box.append(rename_entry)
+
+        def _on_combo_changed(cb):
+            txt = cb.get_active_text()
+            if txt:
+                rename_entry.set_text(txt)
+
+        pl_combo.connect("changed", _on_combo_changed)
+        dialog.set_extra_child(box)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("delete", "Delete")
+        dialog.add_response("rename", "Save Name")
+        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_response_appearance("rename", Adw.ResponseAppearance.SUGGESTED)
+
+        def _on_resp(_d, resp_id: str):
+            orig_name = pl_combo.get_active_text()
+            if not orig_name or orig_name not in self.playlists:
+                return
+            if resp_id == "delete":
+                del self.playlists[orig_name]
+                self._save_playlists_now()
+                if self.section == "playlists" and self.filter_value == orig_name:
+                    self._navigate("playlists", None)
+                else:
+                    self._refresh_view()
+            elif resp_id == "rename":
+                new_name = rename_entry.get_text().strip()
+                if new_name and new_name != orig_name:
+                    tracks_list = self.playlists.pop(orig_name)
+                    self.playlists[new_name] = tracks_list
+                    self._save_playlists_now()
+                    if self.section == "playlists" and self.filter_value == orig_name:
+                        self._navigate("playlists", new_name)
+                    else:
+                        self._refresh_view()
+
+        dialog.connect("response", _on_resp)
+        dialog.present()
+
+    def _sync_sort_controls_sensitivity(self):
+        # In Album or Artist view mode, make the Sort Options button and function inactive and greyed out
+        is_locked_view = self.section in ("albums", "artists")
+        enabled = not is_locked_view
+        if hasattr(self, "sort_btn"):
+            self.sort_btn.set_sensitive(enabled)
+        if hasattr(self, "sort_act"):
+            self.sort_act.set_enabled(enabled)
+        if hasattr(self, "rev_act"):
+            self.rev_act.set_enabled(enabled)
+
+    def _on_artist_list_setup(self, _factory, list_item):
+        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        hbox.set_margin_start(8)
+        hbox.set_margin_end(8)
+
+        icon = Gtk.Image.new_from_icon_name("avatar-default-symbolic")
+        icon.set_pixel_size(24)
+        icon.set_opacity(0.75)
+
+        name_lbl = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
+        name_lbl.add_css_class("artist-list-row-title")
+
+        meta_lbl = Gtk.Label(xalign=1.0)
+        meta_lbl.add_css_class("dim-label")
+        meta_lbl.add_css_class("numeric")
+
+        hbox.append(icon)
+        hbox.append(name_lbl)
+        hbox.append(meta_lbl)
+        list_item.set_child(hbox)
+        list_item._widgets = (name_lbl, meta_lbl)
+
+    def _on_artist_list_bind(self, _factory, list_item):
+        item: ArtistListItem = list_item.get_item()
+        name_lbl, meta_lbl = list_item._widgets
+        name_lbl.set_label(item.artist)
+        alb_word = "album" if item.album_count == 1 else "albums"
+        trk_word = "song" if item.track_count == 1 else "songs"
+        meta_lbl.set_label(f"{item.album_count} {alb_word} • {item.track_count} {trk_word}")
+
+    def _on_artist_list_activate(self, _list_view, position: int):
+        item: ArtistListItem = self.artist_list_model.get_item(position)
+        if item:
+            self._navigate("artists", item.artist)
+
+    def _clear_inactive_view_models(self, keep: str):
+        if keep == "album_grid":
+            set_texture_cache_limit(GRID_TEXTURE_CACHE)
+        else:
+            set_texture_cache_limit(DEFAULT_TEXTURE_CACHE)
+        if keep != "list" and self.model.get_n_items() > 0:
+            self.model.splice(0, self.model.get_n_items(), [])
+        if keep != "album_grid" and self.album_grid_model.get_n_items() > 0:
+            self.album_grid_model.splice(0, self.album_grid_model.get_n_items(), [])
+            trim_texture_cache(DEFAULT_TEXTURE_CACHE)
+        if keep != "artist_list" and self.artist_list_model.get_n_items() > 0:
+            self.artist_list_model.splice(0, self.artist_list_model.get_n_items(), [])
+        if keep != "album_detail":
+            while child := self.album_detail_listbox.get_first_child():
+                self.album_detail_listbox.remove(child)
+            self.detail_art_picture.set_paintable(None)
+
+    def _album_item_playback_state(self, item: AlbumGridItem) -> str:
+        if not self.active_track_path:
+            return "none"
+        if any(t.path == self.active_track_path for t in item.tracks):
+            return self._current_playback_state()
+        return "none"
+
+    def _sync_album_grid_item_style(self, list_item):
+        item: Optional[AlbumGridItem] = list_item.get_item()
+        state = (item.playback_state or "none") if item is not None else "none"
+        card = list_item.get_child()
+        if card is not None:
+            card.remove_css_class("active-playing-album-card")
+            card.remove_css_class("active-paused-album-card")
+            if state == "playing":
+                card.add_css_class("active-playing-album-card")
+            elif state == "paused":
+                card.add_css_class("active-paused-album-card")
+        if hasattr(list_item, "_widgets"):
+            _pic, _fallback, title_lbl, _sub_lbl = list_item._widgets
+            self._apply_label_state_classes(title_lbl, state)
+
+    def _select_active_album_grid_item_idle(self) -> bool:
+        if self.section not in ("albums", "artists") or self.content_stack.get_visible_child_name() != "album_grid":
+            return False
+        for i in range(self.album_grid_model.get_n_items()):
+            item: AlbumGridItem = self.album_grid_model.get_item(i)
+            if item.playback_state != "none":
+                self.album_grid_selection.set_selected(i)
+                break
+        return False
+
+    def _update_album_grid_active_highlight(self):
+        has_active = False
+        for i in range(self.album_grid_model.get_n_items()):
+            item: AlbumGridItem = self.album_grid_model.get_item(i)
+            target_state = self._album_item_playback_state(item)
+            if item.playback_state != target_state:
+                item.playback_state = target_state
+            if target_state != "none":
+                has_active = True
+        if has_active:
+            GLib.idle_add(self._select_active_album_grid_item_idle)
+
+    def _on_album_grid_setup(self, _factory, list_item):
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.add_css_class("album-grid-card")
+        card.set_size_request(144, -1)
+
+        overlay = Gtk.Overlay()
+        overlay.set_size_request(128, 128)
+        overlay.set_halign(Gtk.Align.CENTER)
+
+        pic = Gtk.Picture()
+        pic.set_size_request(128, 128)
+        pic.set_content_fit(Gtk.ContentFit.COVER)
+        pic.add_css_class("album-grid-art")
+        overlay.set_child(pic)
+
+        fallback = Gtk.Image.new_from_icon_name("media-optical-symbolic")
+        fallback.set_pixel_size(48)
+        fallback.set_opacity(0.45)
+        overlay.add_overlay(fallback)
+
+        card.append(overlay)
+
+        title_lbl = Gtk.Label(xalign=0.5, ellipsize=3, max_width_chars=16)
+        title_lbl.add_css_class("heading")
+        card.append(title_lbl)
+
+        sub_lbl = Gtk.Label(xalign=0.5, ellipsize=3, max_width_chars=18)
+        sub_lbl.add_css_class("dim-label")
+        sub_lbl.add_css_class("caption")
+        card.append(sub_lbl)
+
+        list_item.set_child(card)
+        list_item._widgets = (pic, fallback, title_lbl, sub_lbl)
+
+
+    def _on_album_grid_unbind(self, _factory, list_item):
+        old_item = getattr(list_item, "_bound_album_item", None)
+        old_hid = getattr(list_item, "_bound_album_hid", None)
+        if old_item is not None and old_hid:
+            try:
+                old_item.disconnect(old_hid)
+            except Exception:
+                pass
+        list_item._bound_album_item = None
+        list_item._bound_album_hid = None
+        if hasattr(list_item, "_widgets"):
+            pic, fallback, _title_lbl, _sub_lbl = list_item._widgets
+            pic.set_paintable(None)
+            fallback.set_visible(True)
+
+    def _on_album_grid_bind(self, _factory, list_item):
+        self._on_album_grid_unbind(_factory, list_item)
+        item: AlbumGridItem = list_item.get_item()
+        list_item._bound_album_item = item
+        list_item._bound_album_hid = item.connect(
+            "notify::playback-state",
+            lambda *_args, li=list_item: self._sync_album_grid_item_style(li),
+        )
+        pic, fallback, title_lbl, sub_lbl = list_item._widgets
+        title_lbl.set_label(item.album)
+        year_part = f" ({item.year})" if item.year else ""
+        sub_lbl.set_label(f"{item.artist}{year_part}")
+        tex = get_cover_texture(item.cover_path, 128) if item.cover_path else None
+        if tex:
+            pic.set_paintable(tex)
+            fallback.set_visible(False)
+        else:
+            pic.set_paintable(None)
+            fallback.set_visible(True)
+        self._sync_album_grid_item_style(list_item)
+
+    def _on_album_grid_activate(self, _grid_view, position: int):
+        item: AlbumGridItem = self.album_grid_model.get_item(position)
+        if item:
+            if self.section == "artists" and isinstance(self.filter_value, str):
+                self._navigate("artists", (self.filter_value, item.album))
+            else:
+                self._navigate("albums", item.album)
+
+    def _on_album_detail_row_activated(self, _listbox, row):
+        idx = getattr(row, "track_index", -1)
+        if 0 <= idx < len(self._displayed_tracks):
+            self._start_playback_from_displayed(idx)
+
+    def _populate_album_detail_view(self, album_name: str, tracks: List[Track]):
+        ordered = sorted(
+            tracks,
+            key=lambda t: (t.track_num if t.track_num > 0 else 999999, t.title.lower()),
+        )
+        self._displayed_tracks = ordered
+
+        first = ordered[0] if ordered else None
+        artist_name = first.artist if first else "Unknown Artist"
+        years = sorted({t.year for t in ordered if t.year})
+        year_str = str(years[0]) if years else ""
+        cover_track = next((t for t in ordered if t.has_cover), first)
+
+        self.detail_album_lbl.set_label(album_name)
+        self.detail_artist_lbl.set_label(artist_name)
+        self.detail_year_lbl.set_label(year_str)
+        self.detail_year_lbl.set_visible(bool(year_str))
+
+        tex = get_cover_texture(cover_track.path, 220) if (cover_track and cover_track.has_cover) else None
+        if tex:
+            self.detail_art_picture.set_paintable(tex)
+            self.detail_art_fallback.set_visible(False)
+        else:
+            self.detail_art_picture.set_paintable(None)
+            self.detail_art_fallback.set_visible(True)
+
+        while child := self.album_detail_listbox.get_first_child():
+            self.album_detail_listbox.remove(child)
+
+        for idx, trk in enumerate(ordered):
+            row = Gtk.ListBoxRow()
+            row.track_index = idx
+            row.track_path = trk.path
+            row_state = self._current_playback_state() if (self.active_track_path and trk.path == self.active_track_path) else "none"
+            self._apply_row_state_classes(row, row_state)
+
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            num_str = str(trk.track_num) if trk.track_num > 0 else str(idx + 1)
+            num_lbl = Gtk.Label(label=num_str, xalign=1.0, width_chars=3)
+            num_lbl.add_css_class("numeric")
+            num_lbl.add_css_class("dim-label")
+
+            title_lbl = Gtk.Label(label=trk.title, xalign=0, hexpand=True, ellipsize=3)
+            self._apply_label_state_classes(title_lbl, row_state)
+
+            dur_lbl = Gtk.Label(label=format_time(trk.duration), xalign=1.0, width_chars=5)
+            dur_lbl.add_css_class("numeric")
+            dur_lbl.add_css_class("dim-label")
+
+            hbox.append(num_lbl)
+            hbox.append(title_lbl)
+            hbox.append(dur_lbl)
+            row.set_child(hbox)
+            self.album_detail_listbox.append(row)
+
+    def _build_album_grid_cards(self, source_tracks: List[Track]) -> List[AlbumGridItem]:
+        groups: Dict[Tuple[str, str], List[Track]] = {}
+        q = self.search_query
+        for t in source_tracks:
+            if q and (q not in t._album_low and q not in t._artist_low and (not t.year or q not in str(t.year))):
+                continue
+            groups.setdefault((t.artist, t.album), []).append(t)
+
+        album_cards: List[AlbumGridItem] = []
+        for (artist_name, alb_name), trks in groups.items():
+            years = sorted({t.year for t in trks if t.year})
+            yr = years[0] if years else 0
+            cover_trk = next((t for t in trks if t.has_cover), trks[0] if trks else None)
+            cur_state = self._current_playback_state()
+            is_active_alb = bool(self.active_track_path and any(t.path == self.active_track_path for t in trks))
+            album_cards.append(
+                AlbumGridItem(
+                    album=alb_name,
+                    artist=artist_name,
+                    year=yr,
+                    tracks=trks,
+                    cover_path=cover_trk.path if (cover_trk and cover_trk.has_cover) else None,
+                    playback_state=cur_state if is_active_alb else "none",
+                )
+            )
+
+        # Always sorted using chronological artist sort logic (artist, year, album)
+        album_cards.sort(key=lambda item: (item.artist.lower(), item.year, item.album.lower()))
+        return album_cards
+
+    def _save_all_songs_scroll_position(self):
+        if (
+            hasattr(self, "content_stack")
+            and self.content_stack.get_visible_child_name() == "list"
+            and hasattr(self, "list_scrolled")
+        ):
+            vadj = self.list_scrolled.get_vadjustment()
+            if vadj is not None:
+                self._all_songs_scroll_v = vadj.get_value()
+
+    def _restore_all_songs_scroll_position(self) -> bool:
+        if hasattr(self, "list_scrolled") and self.section == "songs":
+            vadj = self.list_scrolled.get_vadjustment()
+            if vadj is not None:
+                max_val = max(0.0, vadj.get_upper() - vadj.get_page_size())
+                vadj.set_value(min(self._all_songs_scroll_v, max_val))
+        return False
+
     def _refresh_view(self):
+        if self.section != "songs":
+            self._save_all_songs_scroll_position()
+        self._sync_sort_controls_sensitivity()
+        q = self.search_query
+
+        # 1. ALBUMS VIEW MODE
+        if self.section == "albums":
+            if self.filter_value is None:
+                self.content_stack.set_visible_child_name("album_grid")
+                self._clear_inactive_view_models("album_grid")
+                album_cards = self._build_album_grid_cards(self.tracks)
+                self._displayed_tracks = []
+                self.album_grid_model.splice(0, self.album_grid_model.get_n_items(), album_cards)
+                if any(c.playback_state != "none" for c in album_cards):
+                    GLib.idle_add(self._select_active_album_grid_item_idle)
+                return
+            else:
+                self._clear_inactive_view_models("album_detail")
+                alb_tracks = [t for t in self.tracks if t.album == self.filter_value]
+                if q:
+                    alb_tracks = [t for t in alb_tracks if t.matches_query(q)]
+                self._populate_album_detail_view(str(self.filter_value), alb_tracks)
+                self.content_stack.set_visible_child_name("album_detail")
+                return
+
+        # 2. ARTISTS VIEW MODE
+        if self.section == "artists":
+            if self.filter_value is None:
+                # Medium-size list of Artists sorted by name (no column headers)
+                self._clear_inactive_view_models("artist_list")
+                artist_albums: Dict[str, Set[str]] = {}
+                artist_counts: Dict[str, int] = {}
+                for t in self.tracks:
+                    if q and q not in t._artist_low:
+                        continue
+                    artist_albums.setdefault(t.artist, set()).add(t.album)
+                    artist_counts[t.artist] = artist_counts.get(t.artist, 0) + 1
+
+                sorted_artists = sorted(artist_counts.keys(), key=lambda a: a.lower())
+                artist_items = [
+                    ArtistListItem(
+                        artist=art,
+                        album_count=len(artist_albums.get(art, ())),
+                        track_count=artist_counts[art],
+                    )
+                    for art in sorted_artists
+                ]
+                self._displayed_tracks = []
+                self.artist_list_model.remove_all()
+                if artist_items:
+                    self.artist_list_model.splice(0, 0, artist_items)
+                self.content_stack.set_visible_child_name("artist_list")
+                return
+            elif isinstance(self.filter_value, tuple) and len(self.filter_value) == 2:
+                # Double-clicked an album within an artist -> album detail view
+                art_name, alb_name = self.filter_value
+                self._clear_inactive_view_models("album_detail")
+                alb_tracks = [t for t in self.tracks if t.artist == art_name and t.album == alb_name]
+                if q:
+                    alb_tracks = [t for t in alb_tracks if t.matches_query(q)]
+                self._populate_album_detail_view(alb_name, alb_tracks)
+                self.content_stack.set_visible_child_name("album_detail")
+                return
+            else:
+                # Double-clicked an artist -> 128x128 album art card grid sorted chronologically
+                art_name = str(self.filter_value)
+                self.content_stack.set_visible_child_name("album_grid")
+                self._clear_inactive_view_models("album_grid")
+                art_tracks = [t for t in self.tracks if t.artist == art_name]
+                album_cards = self._build_album_grid_cards(art_tracks)
+                self._displayed_tracks = []
+                self.album_grid_model.splice(0, self.album_grid_model.get_n_items(), album_cards)
+                if any(c.playback_state != "none" for c in album_cards):
+                    GLib.idle_add(self._select_active_album_grid_item_idle)
+                return
+
+        # 3. ALL SONGS & PLAYLISTS VIEW MODES (ColumnView)
+        self._clear_inactive_view_models("list")
+        self.content_stack.set_visible_child_name("list")
         row_items: List[RowItem] = []
 
-        if self.section in ("albums", "artists", "years") and self.filter_value is None:
-            groups = {}
-            for t in self.tracks:
-                k = t.album if self.section == "albums" else (t.artist if self.section == "artists" else str(t.year or "Unknown"))
-                if self.search_query and self.search_query not in k.lower():
-                    continue
-                groups.setdefault(k, []).append(t)
-
-            sorted_keys = sorted(groups.keys(), reverse=not self.sort_asc)
+        if self.section == "playlists" and self.filter_value is None:
+            sorted_names = sorted(self.playlists.keys(), reverse=not self.sort_asc)
             self._displayed_tracks = []
-            for k in sorted_keys:
-                cnt = len(groups[k])
+            for pl_name in sorted_names:
+                if q and q not in pl_name.lower():
+                    continue
+                cnt = len(self.playlists.get(pl_name, []))
                 row_items.append(
                     RowItem(
-                        title=k,
+                        title=pl_name,
                         artist=f"{cnt} tracks",
                         year_text=f"{cnt} items",
                         is_folder=True,
                     )
                 )
         else:
-            if self.section == "queue":
-                items = list(self.queue)
-            elif self.section == "albums" and self.filter_value:
-                items = self._sorted_tracks([t for t in self.tracks if t.album == self.filter_value])
-            elif self.section == "artists" and self.filter_value:
-                items = self._sorted_tracks([t for t in self.tracks if t.artist == self.filter_value])
-            elif self.section == "years" and self.filter_value:
-                items = self._sorted_tracks([t for t in self.tracks if str(t.year or "Unknown") == self.filter_value])
+            if self.section == "playlists" and self.filter_value:
+                by_path = self._tracks_by_path()
+                pl_paths = self.playlists.get(self.filter_value, [])
+                pl_tracks = [by_path[p] for p in pl_paths if p in by_path]
+                if q:
+                    pl_tracks = [t for t in pl_tracks if t.matches_query(q)]
+                items = pl_tracks
             else:
                 items = self._sorted_tracks(self.tracks)
 
             self._displayed_tracks = items
+            cur_state = self._current_playback_state()
             for idx, track in enumerate(items):
-                is_playing_item = bool(self.active_track_path and track.path == self.active_track_path)
+                row_state = cur_state if (self.active_track_path and track.path == self.active_track_path) else "none"
                 row_items.append(
                     RowItem(
                         artist=track.artist,
@@ -1066,17 +1934,18 @@ class MoobiusWindow(Adw.ApplicationWindow):
                         is_folder=False,
                         item_index=idx,
                         track=track,
-                        is_playing_track=is_playing_item,
+                        playback_state=row_state,
                     )
                 )
 
         self.model.remove_all()
         if row_items:
             self.model.splice(0, 0, row_items)
+        if self.section == "songs":
+            GLib.idle_add(self._restore_all_songs_scroll_position)
 
     def _start_playback_from_displayed(self, index: int):
-        if self.section != "queue":
-            self.queue = list(self._displayed_tracks)
+        self.queue = list(self._displayed_tracks)
         self.queue_index = index
         self._play_queue_index(index)
 
@@ -1159,10 +2028,33 @@ class MoobiusWindow(Adw.ApplicationWindow):
         if self.queue_index > 0:
             self._play_queue_index(self.queue_index - 1)
 
+    def _playback_state_icon(self, is_playing: bool) -> str:
+        return "media-playback-start-symbolic" if is_playing else "media-playback-pause-symbolic"
+
+    def _update_now_playing_badge(self):
+        track = self.player.current_track
+        if track is None and self.active_track_path:
+            track = self._tracks_by_path().get(self.active_track_path)
+        if track is None:
+            self.np_status_badge.set_visible(False)
+            return
+        icon_name = self._playback_state_icon(self.player.is_playing)
+        self.np_status_badge.set_from_icon_name(icon_name)
+        self.np_status_badge.set_visible(True)
+
+    def _on_np_card_pressed(self, _gesture, n_press: int, _x: float, _y: float):
+        if n_press == 2:
+            track = self.player.current_track
+            if track is None and self.active_track_path:
+                track = self._tracks_by_path().get(self.active_track_path)
+            if track is not None and track.album:
+                self._navigate("albums", track.album)
+
     def _update_now_playing_card(self, track: Track):
         self.np_title_lbl.set_label(track.title)
         year_str = f" ({track.year})" if track.year else ""
         self.np_sub_lbl.set_label(f"{track.artist} • {track.album}{year_str}")
+        self._update_now_playing_badge()
         tex = get_cover_texture(track.path, 168) if track.has_cover else None
         if tex:
             self.np_picture.set_paintable(tex)
@@ -1172,15 +2064,30 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self.np_fallback_icon.set_visible(True)
 
     def _on_player_state_changed(self, _player, is_playing: bool):
-        self.play_btn.set_icon_name("media-playback-pause-symbolic" if is_playing else "media-playback-start-symbolic")
-        self.np_status_badge.set_label("Playing" if is_playing else "Paused")
+        self.play_btn.set_icon_name(self._playback_state_icon(is_playing))
         if self.player.current_track:
             self.active_track_path = self.player.current_track.path
+            self._update_now_playing_badge()
             self._update_playing_highlight_in_model()
+        else:
+            self._update_now_playing_badge()
+
+    def _update_time_labels(self):
+        if self.show_remaining_time and self._last_dur > 0:
+            rem = max(0.0, self._last_dur - self._last_pos)
+            self.elapsed_lbl.set_label(f"-{format_time(rem)}")
+        else:
+            self.elapsed_lbl.set_label(format_time(self._last_pos))
+        self.duration_lbl.set_label(format_time(self._last_dur))
+
+    def _on_elapsed_clicked(self, _gesture, _n_press, _x: float, _y: float):
+        self.show_remaining_time = not self.show_remaining_time
+        self._update_time_labels()
 
     def _on_player_position(self, _player, pos: float, dur: float):
-        self.elapsed_lbl.set_label(format_time(pos))
-        self.duration_lbl.set_label(format_time(dur))
+        self._last_pos = pos
+        self._last_dur = dur
+        self._update_time_labels()
         if not self._seeking and dur > 0:
             self.scrub_scale.set_range(0, dur)
             self.scrub_scale.set_value(pos)
@@ -1203,4 +2110,5 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.settings.set_int("window-height", h)
         self._save_column_state()
         self.player.stop()
+        clear_texture_cache()
         return False

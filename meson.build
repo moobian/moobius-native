@@ -1,6 +1,6 @@
 project(
   'moobius',
-  version: '1.1.9',
+  version: '1.0.0',
   meson_version: '>= 1.1.0',
   default_options: [
     'warning_level=2',
@@ -22,8 +22,8 @@ if not py_installation.language_version().version_compare('>= 3.11')
 endif
 
 dependency('glib-2.0', version: '>= 2.80')
-dependency('gtk4', version: '>= 4.18')
-dependency('libadwaita-1', version: '>= 1.9')
+dependency('gtk4', version: '>= 4.22')
+dependency('libadwaita-1', version: '>= 1.10')
 dependency('gstreamer-1.0', version: '>= 1.24')
 dependency('gstreamer-player-1.0', version: '>= 1.24')
 

@@ -1,4 +1,4 @@
-/* Moobius GNOME 50 / Libadwaita 1.9 Nautilus-inspired styling */
+/* Moobius GNOME 51 / Libadwaita 1.10 Nautilus-inspired styling */
 
 .nautilus-sidebar {
   background-color: shade(@window_bg_color, 0.90);
@@ -58,7 +58,6 @@
 
 .nautilus-search-entry {
   min-height: 28px;
-  max-height: 30px;
   border-radius: 6px;
   padding-top: 1px;
   padding-bottom: 1px;
@@ -87,7 +86,7 @@ columnview listview > row > cell {
 }
 
 columnview listview > row {
-  min-height: 20px;
+  min-height: 22px;
   padding-top: 0px;
   padding-bottom: 0px;
   margin-top: 0px;
@@ -99,16 +98,31 @@ columnview listview > row > cell {
   padding-bottom: 0px;
 }
 
-columnview listview > row.playing-row {
-  background-color: alpha(@accent_bg_color, 0.18);
+columnview listview > row.active-playing-row {
+  background-color: alpha(@accent_bg_color, 0.24);
+  box-shadow: inset 3px 0 0 0 @accent_bg_color;
 }
 
-columnview listview > row.playing-row:selected {
-  background-color: alpha(@accent_bg_color, 0.30);
+columnview listview > row.active-playing-row:selected {
+  background-color: alpha(@accent_bg_color, 0.34);
 }
 
-.playing-label {
+columnview listview > row.active-paused-row {
+  background-color: alpha(@warning_color, 0.18);
+  box-shadow: inset 3px 0 0 0 @warning_color;
+}
+
+columnview listview > row.active-paused-row:selected {
+  background-color: alpha(@warning_color, 0.28);
+}
+
+.active-playing-label {
   color: @accent_bg_color;
+  font-weight: 700;
+}
+
+.active-paused-label {
+  color: @warning_color;
   font-weight: 700;
 }
 
@@ -160,6 +174,112 @@ columnview header button:hover label {
 .pill-badge {
   background-color: alpha(@window_fg_color, 0.08);
   border-radius: 999px;
-  padding: 2px 8px;
+  padding: 4px 6px;
   font-size: 0.82em;
 }
+
+scale.track-scrub-scale trough,
+scale.volume-control-scale trough,
+scale.track-scrub-scale trough highlight,
+scale.volume-control-scale trough highlight {
+  min-height: 3px;
+}
+
+scale.track-scrub-scale slider {
+  min-width: 14px;
+  min-height: 14px;
+  margin: -5px -2px;
+}
+
+scale.volume-control-scale slider {
+  min-width: 13px;
+  min-height: 13px;
+  margin: -5px -2px;
+}
+
+/* Albums Grid & Album Detail View */
+.album-grid-view {
+  background-color: @headerbar_bg_color;
+  padding: 12px;
+}
+
+.album-grid-view child {
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.album-grid-card {
+  padding: 6px;
+  border-radius: 10px;
+  transition: background-color 150ms ease;
+}
+
+.album-grid-card.active-playing-album-card {
+  background-color: alpha(@accent_bg_color, 0.22);
+}
+
+.album-grid-card.active-paused-album-card {
+  background-color: alpha(@warning_color, 0.18);
+}
+
+.album-grid-art {
+  border-radius: 8px;
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+.album-detail-view {
+  background-color: @headerbar_bg_color;
+  padding: 20px;
+}
+
+.album-detail-art {
+  border-radius: 12px;
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+.album-detail-track-list {
+  background-color: transparent;
+}
+
+.album-detail-track-list row {
+  border-radius: 6px;
+  padding: 4px 10px;
+  min-height: 28px;
+}
+
+.album-detail-track-list row.active-playing-row {
+  background-color: alpha(@accent_bg_color, 0.24);
+  box-shadow: inset 3px 0 0 0 @accent_bg_color;
+}
+
+.album-detail-track-list row.active-paused-row {
+  background-color: alpha(@warning_color, 0.18);
+  box-shadow: inset 3px 0 0 0 @warning_color;
+}
+
+.elapsed-toggle-label {
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.elapsed-toggle-label:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+/* Artist Medium List View (No Column Headers) */
+.artist-list-view {
+  background-color: @headerbar_bg_color;
+}
+
+.artist-list-view row {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-bottom: 1px solid alpha(@borders, 0.45);
+}
+
+.artist-list-row-title {
+  font-size: 1.08em;
+  font-weight: 600;
+}
+
+
