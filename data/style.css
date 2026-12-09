@@ -1,11 +1,13 @@
 /* Moobius GNOME 51 / Libadwaita 1.10 Nautilus-inspired styling */
 
 .nautilus-sidebar {
-  background-color: shade(@window_bg_color, 0.90);
+  background-color: var(--sidebar-bg-color, @sidebar_bg_color);
+  color: var(--sidebar-fg-color, @sidebar_fg_color);
 }
 
 .sidebar-headerbar {
-  background-color: shade(@window_bg_color, 0.90);
+  background-color: var(--sidebar-bg-color, @sidebar_bg_color);
+  color: var(--sidebar-fg-color, @sidebar_fg_color);
 }
 
 .navigation-sidebar {
@@ -41,8 +43,7 @@
 }
 
 .main-content-headerbar {
-  background-color: @headerbar_bg_color;
-  border-bottom: 1px solid @borders;
+  border-bottom: 1px solid alpha(currentColor, 0.14);
 }
 
 .nav-arrows-box {
@@ -68,11 +69,11 @@
 .list-scrolled-window,
 columnview,
 columnview listview {
-  background-color: @headerbar_bg_color;
+  background-color: transparent;
 }
 
 columnview header {
-  background-color: @headerbar_bg_color;
+  background-color: transparent;
   box-shadow: none;
   border-bottom: none;
 }
@@ -108,12 +109,12 @@ columnview listview > row.active-playing-row:selected {
 }
 
 columnview listview > row.active-paused-row {
-  background-color: alpha(@warning_color, 0.18);
-  box-shadow: inset 3px 0 0 0 @warning_color;
+  background-color: alpha(currentColor, 0.14);
+  box-shadow: inset 3px 0 0 0 alpha(currentColor, 0.75);
 }
 
 columnview listview > row.active-paused-row:selected {
-  background-color: alpha(@warning_color, 0.28);
+  background-color: alpha(currentColor, 0.22);
 }
 
 .active-playing-label {
@@ -122,13 +123,12 @@ columnview listview > row.active-paused-row:selected {
 }
 
 .active-paused-label {
-  color: @warning_color;
+  opacity: 0.85;
   font-weight: 700;
 }
 
 columnview header button {
-  background-color: @headerbar_bg_color;
-  color: alpha(@headerbar_fg_color, 0.85);
+  background-color: transparent;
   box-shadow: none;
   border-bottom: none;
   font-weight: 600;
@@ -137,16 +137,11 @@ columnview header button {
   padding-bottom: 1px;
   border-left: none;
   border-right: none;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, opacity 120ms ease;
 }
 
 columnview header button:hover {
-  background-color: shade(@headerbar_bg_color, 1.12);
-  color: shade(@headerbar_fg_color, 1.25);
-}
-
-columnview header button:hover label {
-  color: shade(@headerbar_fg_color, 1.25);
+  background-color: alpha(currentColor, 0.08);
 }
 
 .sort-indicator-icon {
@@ -154,8 +149,7 @@ columnview header button:hover label {
 }
 
 .player-transport-bar {
-  border-top: 1px solid @borders;
-  background-color: @headerbar_bg_color;
+  border-top: 1px solid alpha(currentColor, 0.14);
   padding: 8px 16px;
 }
 
@@ -199,7 +193,7 @@ scale.volume-control-scale slider {
 
 /* Albums Grid & Album Detail View */
 .album-grid-view {
-  background-color: @headerbar_bg_color;
+  background-color: transparent;
   padding: 12px;
 }
 
@@ -219,7 +213,7 @@ scale.volume-control-scale slider {
 }
 
 .album-grid-card.active-paused-album-card {
-  background-color: alpha(@warning_color, 0.18);
+  background-color: alpha(currentColor, 0.14);
 }
 
 .album-grid-art {
@@ -228,7 +222,7 @@ scale.volume-control-scale slider {
 }
 
 .album-detail-view {
-  background-color: @headerbar_bg_color;
+  background-color: transparent;
   padding: 20px;
 }
 
@@ -253,8 +247,8 @@ scale.volume-control-scale slider {
 }
 
 .album-detail-track-list row.active-paused-row {
-  background-color: alpha(@warning_color, 0.18);
-  box-shadow: inset 3px 0 0 0 @warning_color;
+  background-color: alpha(currentColor, 0.14);
+  box-shadow: inset 3px 0 0 0 alpha(currentColor, 0.75);
 }
 
 .elapsed-toggle-label {
@@ -268,13 +262,13 @@ scale.volume-control-scale slider {
 
 /* Artist Medium List View (No Column Headers) */
 .artist-list-view {
-  background-color: @headerbar_bg_color;
+  background-color: transparent;
 }
 
 .artist-list-view row {
   min-height: 44px;
   padding: 6px 14px;
-  border-bottom: 1px solid alpha(@borders, 0.45);
+  border-bottom: 1px solid alpha(currentColor, 0.12);
 }
 
 .artist-list-row-title {

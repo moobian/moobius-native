@@ -1,29 +1,24 @@
 # Changelog
 
+## v2.1.0
+
+- added Rewaita theme support
+- multiple UI refinements
+
 ## v2.0.0
 
 - GNOME 51 update
-
 - FLAC file support
-
-- default Artist Chronological sorting for multiple views 
-
+- Artist Chronological sorting 
 - history navigation 
-
-- albums grid & album detail view
-
-- album grid RAM reduction
-
-- startup time optimisation
-
-- artists medium list & chronological album drill-down
-
-- active album card highlight & double-click navigation
-
-- transport playback modes & elapsed/remaining toggle
-
-- live active track row highlighting & playlists
-
+- albums grid view
+- albums by artist grid view
+- album detail view
+- artists album drill-down
+- active album card highlight & drill-down
+- playlists
+- elapsed/remaining time toggle
 - custom symbolic icons
-
 - multiple UI refinements
+- album grid RAM optmisation
+- startup time optimisation

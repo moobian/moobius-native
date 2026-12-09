@@ -11,6 +11,11 @@ finish-args:
   - --device=dri
   - --socket=pulseaudio
   - --filesystem=xdg-music:ro
+  - --filesystem=xdg-config/gtk-3.0:ro
+  - --filesystem=xdg-config/gtk-4.0:ro
+  - --filesystem=xdg-data/themes:ro
+  - --filesystem=xdg-config/dconf:ro
+  - --env=GTK_THEME=
   - --own-name=org.mpris.MediaPlayer2.io.github.moobius.Player
 
 cleanup:

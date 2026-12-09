@@ -4,7 +4,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Moobius</name>
-  <summary>A Nautilus-inspired offline MP3 music player for GNOME.</summary>
+  <summary>Nautilus-inspired offline MP3 music player for GNOME 51</summary>
   <description>
     <p>
       Moobius is an offline music player inspired by GNOME Files (Nautilus) using GTK 4 and Libadwaita 1.10.
@@ -17,18 +17,49 @@
       <li>Offline ID3v1/ID3v2 metadata and embedded cover art extraction</li>
     </ul>
   </description>
-  
+
   <url type="homepage">https://github.com/moobian/moobius-native</url>
   <url type="bugtracker">https://github.com/moobian/moobius-native/issues</url>
-  
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-list-view.png</image>
+      <caption>The main Moobius list view</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-albums-grid</image>
+      <caption>Albums view grid: sourced from track metadata, sorted by Artist Chronological.</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-artists-list</image>
+      <caption>Artist list view: medium sized text, alphabetically sorted.</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-artists-album-grid.png</image>
+      <caption>Artists albums view grid: album cards for the artist, sorted by Artist Chronological.</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-now-playing-double-click.png</image>
+      <caption>Now Playing cover-art drill-down: expands to album view with cover art and metadata.</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-search-01-list.png</image>
+      <caption>Search bar: local and native search only, in Songs list view.</caption>
+    </screenshot>        
+    <screenshot>
+      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-search-02-album-grid.png</image>
+      <caption>Search bar: local and native search only, in Albums grid view.</caption>
+    </screenshot>   
+  </screenshots>
+
   <launchable type="desktop-id">io.github.moobius.Player.desktop</launchable>
   <provides>
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="2.0.0" date="2026-12-07">
+    <release version="2.1.0" date="2026-12-09">
       <description>
-        <p>This release adds GNOME 51 support, MP3 and now FLAC support, chronological artist sorting, album art grids, repeat and shuffle play modes, playlist creation, many UI and performance improvements.</p>
+        <p>This release adds GNOME 51 support, Rewaita theming support, MP3 and now FLAC support, chronological artist sorting, album art grids, repeat and shuffle play modes, playlist creation, UI and performance improvements.</p>
       </description>
     </release>
   </releases>

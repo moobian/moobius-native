@@ -54,9 +54,9 @@ class MoobiusApplication(Adw.Application):
         dialog = Adw.AboutDialog(
             application_name="Moobius",
             application_icon="io.github.moobius.Player",
-            developer_name="Moobian",
+            developer_name="Moobius",
             # version=self.version,
-            version="2.0.0",
+            version="2.1.0",
             developers=["Moobian"],
             copyright="© 2026 Moobian",
             comments="A Nautilus-inspired offline music player for GNOME.",
