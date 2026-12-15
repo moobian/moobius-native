@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Moobius
 GenericName=Music Player
-Comment=A Nautilus-inspired offline music player for GNOME.
+Comment=Browse and play local MP3 music with a GNOME Files-inspired interface
 Exec=moobius %U
 Icon=io.github.moobius.Player
 Terminal=false

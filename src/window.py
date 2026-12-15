@@ -922,9 +922,11 @@ class MoobiusWindow(Adw.ApplicationWindow):
             list_item._cell = (folder_icon, lbl)
             list_item._cell_lbl = lbl
         else:
-            right_align = col_id in ("year", "duration", "track_num", "bitrate")
-            lbl = Gtk.Label(xalign=1.0 if right_align else 0.0, hexpand=True, ellipsize=3)
-            if right_align:
+            center_align = col_id in ("year", "track_num")
+            right_align = col_id in ("duration", "bitrate")
+            xalign = 0.5 if center_align else (1.0 if right_align else 0.0)
+            lbl = Gtk.Label(xalign=xalign, hexpand=True, ellipsize=3)
+            if center_align or right_align:
                 lbl.add_css_class("numeric")
             if col_id in ("genre", "year", "track_num", "bitrate"):
                 lbl.add_css_class("dim-label")

@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.1
+
+- fixed Center-Aligned Year & Track Columns
+
 ## v2.1.0
 
 - added Rewaita theme support
