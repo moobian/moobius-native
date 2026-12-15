@@ -3,8 +3,9 @@ import threading
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+gi.require_version("PangoCairo", "1.0")
 
-from gi.repository import Gtk, Adw, Gio, GLib, GObject, Gdk, Pango
+from gi.repository import Gtk, Adw, Gio, GLib, GObject, Gdk, Pango, PangoCairo
 from .library import (
     Track,
     scan_paths_for_mp3,
@@ -181,14 +182,14 @@ class RollingTrackLabel(Gtk.DrawingArea):
         if text_w <= width:
             self._ensure_timer(False)
             cr.move_to(0.0, y)
-            Pango.cairo_show_layout(cr, layout)
+            PangoCairo.show_layout(cr, layout)
         else:
             self._ensure_timer(True)
             cycle_w = text_w + self._gap
             x = -self._scroll_offset
             while x < width:
                 cr.move_to(x, y)
-                Pango.cairo_show_layout(cr, layout)
+                PangoCairo.show_layout(cr, layout)
                 x += cycle_w
 
     def _on_unrealize(self, *_args):
