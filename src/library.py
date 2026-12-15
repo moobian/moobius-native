@@ -9,21 +9,26 @@ from typing import Callable, Dict, List, Optional, Tuple
 from gi.repository import Gdk, GdkPixbuf, GLib
 
 SUPPORTED_EXTENSIONS = (".mp3", ".flac")
-DEFAULT_TEXTURE_CACHE = 32
-GRID_TEXTURE_CACHE = 16
+DEFAULT_TEXTURE_CACHE = 12
+GRID_TEXTURE_CACHE = 8
 MAX_TEXTURE_CACHE = DEFAULT_TEXTURE_CACHE
 _texture_cache: "OrderedDict[Tuple[str, int], Gdk.Texture]" = OrderedDict()
 
 
 def trim_texture_cache(max_entries: Optional[int] = None) -> None:
     limit = MAX_TEXTURE_CACHE if max_entries is None else max(0, int(max_entries))
+    evicted = False
     while len(_texture_cache) > limit:
         _texture_cache.popitem(last=False)
+        evicted = True
+    if evicted:
+        import gc
+        gc.collect()
 
 
 def set_texture_cache_limit(limit: int) -> None:
     global MAX_TEXTURE_CACHE
-    MAX_TEXTURE_CACHE = max(4, int(limit))
+    MAX_TEXTURE_CACHE = max(1, int(limit))
     trim_texture_cache(MAX_TEXTURE_CACHE)
 
 _mutagen_loaded = False
@@ -238,7 +243,10 @@ def save_metadata_cache(cache: dict) -> None:
 
 
 def clear_texture_cache() -> None:
-    _texture_cache.clear()
+    if _texture_cache:
+        _texture_cache.clear()
+        import gc
+        gc.collect()
 
 
 def _pixbuf_to_texture(img_bytes: bytes, size: int) -> Optional[Gdk.Texture]:

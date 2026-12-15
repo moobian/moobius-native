@@ -1,4 +1,5 @@
 from typing import Any, Dict, List, Optional, Set, Tuple
+import gc
 import threading
 import gi
 gi.require_version("Gtk", "4.0")
@@ -2050,15 +2051,17 @@ class MoobiusWindow(Adw.ApplicationWindow):
             set_texture_cache_limit(DEFAULT_TEXTURE_CACHE)
         if keep != "list" and self.model.get_n_items() > 0:
             self.model.splice(0, self.model.get_n_items(), [])
-        if keep != "album_grid" and self.album_grid_model.get_n_items() > 0:
-            self.album_grid_model.splice(0, self.album_grid_model.get_n_items(), [])
-            trim_texture_cache(DEFAULT_TEXTURE_CACHE)
+        if keep != "album_grid":
+            if self.album_grid_model.get_n_items() > 0:
+                self.album_grid_model.splice(0, self.album_grid_model.get_n_items(), [])
+            clear_texture_cache()
         if keep != "artist_list" and self.artist_list_model.get_n_items() > 0:
             self.artist_list_model.splice(0, self.artist_list_model.get_n_items(), [])
         if keep != "album_detail":
             while child := self.album_detail_listbox.get_first_child():
                 self.album_detail_listbox.remove(child)
             self.detail_art_picture.set_paintable(None)
+        gc.collect()
 
     def _album_item_playback_state(self, item: AlbumGridItem) -> str:
         if not self.active_track_path:

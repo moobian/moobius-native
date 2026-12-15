@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.1.9
+
+- Lowered DEFAULT_TEXTURE_CACHE and GRID_TEXTURE_CACHE, triggering garbage collection on cache eviction/clear to release decoded Gdk.Texture allocations sooner
+- Clear Album Grid Textures on View Change to free decoded grid cover art immediately
+
 ## v2.1.8
 
 - GTK4 CSS Theme Warning Fix for unsupported max-height and max-width properties
@@ -13,7 +18,7 @@
 
 ## v2.1.6
 
-- changed all time toggles in Moobius and mini-player: left scrubber label fixed as elapsed time,  moved click-to-toggle remaining time to the right total duration label.
+- changed all time toggles in Moobius and mini-player: left scrubber label fixed as elapsed time,  moved click-to-toggle remaining time to the right total duration label
 - mini-player CSS styling refinements
 
 ## v2.1.5
