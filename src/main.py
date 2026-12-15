@@ -13,17 +13,25 @@ class MoobiusApplication(Adw.Application):
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
         )
         self.version = version
+        self._quitting = False
         self._create_actions()
 
     def _create_actions(self):
         quit_action = Gio.SimpleAction.new("quit", None)
-        quit_action.connect("activate", lambda *_: self.quit())
+        quit_action.connect("activate", self._on_quit)
         self.add_action(quit_action)
         self.set_accels_for_action("app.quit", ["<Primary>q"])
 
         about_action = Gio.SimpleAction.new("about", None)
         about_action.connect("activate", self._on_about)
         self.add_action(about_action)
+
+    def _on_quit(self, *_args):
+        self._quitting = True
+        for win in list(self.get_windows()):
+            if hasattr(win, "_quitting_app"):
+                win._quitting_app = True
+        self.quit()
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -47,7 +55,7 @@ class MoobiusApplication(Adw.Application):
         self.do_activate()
         win = self.props.active_window
         paths = [f.get_path() for f in files if f.get_path()]
-        if paths and win:
+        if paths and win and hasattr(win, "import_paths"):
             win.import_paths(paths)
 
     def _on_about(self, *_args):

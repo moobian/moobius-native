@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1.2
+
+- added mini-player mode
+- added mini-player menu option & Ctrl + M access
+- added uninterrupted playback across mode switches
+
 ## v2.1.1
 
 - fixed Center-Aligned Year & Track Columns

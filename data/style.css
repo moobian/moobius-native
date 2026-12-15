@@ -276,4 +276,42 @@ scale.volume-control-scale slider {
   font-weight: 600;
 }
 
+/* Mini Player Window */
+.mini-player-window {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
 
+.mini-player-headerbar {
+  min-height: 28px;
+  padding-top: 0px;
+  padding-bottom: 0px;
+  background-color: transparent;
+  box-shadow: none;
+  border-bottom: none;
+}
+
+.mini-player-body {
+  padding: 4px 12px 8px 12px;
+}
+
+.mini-player-controls-pane {
+  padding-right: 4px;
+}
+
+.mini-player-transport-btn {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 2px;
+}
+
+.mini-player-play-btn {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 2px;
+}
+
+.mini-player-rolling-text {
+  font-size: 0.98em;
+  font-weight: 600;
+}
