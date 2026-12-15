@@ -278,21 +278,12 @@ scale.volume-control-scale slider {
 
 /* Mini Player Window */
 .mini-player-window {
-  background-color: @window_bg_color;
-  color: @window_fg_color;
-}
-
-.mini-player-headerbar {
-  min-height: 28px;
-  padding-top: 0px;
-  padding-bottom: 0px;
-  background-color: transparent;
-  box-shadow: none;
-  border-bottom: none;
+  background-color: var(--window-bg-color, @window_bg_color);
+  color: var(--window-fg-color, @window_fg_color);
 }
 
 .mini-player-body {
-  padding: 4px 12px 8px 12px;
+  padding: 4px 12px 6px 12px;
 }
 
 .mini-player-controls-pane {
@@ -314,4 +305,17 @@ scale.volume-control-scale slider {
 .mini-player-rolling-text {
   font-size: 0.98em;
   font-weight: 600;
+}
+
+.mini-player-close-btn {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 2px;
+  color: var(--window-fg-color, @window_fg_color);
+  opacity: 0.7;
+}
+
+.mini-player-close-btn:hover {
+  opacity: 1.0;
+  background-color: alpha(currentColor, 0.12);
 }

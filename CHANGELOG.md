@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.3
+
+- mini-player window UI adjustments
+
 ## v2.1.2
 
 - added mini-player mode

@@ -239,13 +239,9 @@ class MiniPlayerWindow(Gtk.Window):
         self.set_resizable(True)
         self.add_css_class("mini-player-window")
 
-        header = Gtk.HeaderBar()
-        header.add_css_class("mini-player-headerbar")
-        header.set_title_widget(Gtk.Box())
-        header.set_show_start_title_buttons(False)
-        header.set_show_end_title_buttons(True)
-        header.set_decoration_layout(":close")
-        self.set_titlebar(header)
+        empty_titlebar = Gtk.Box()
+        empty_titlebar.set_visible(False)
+        self.set_titlebar(empty_titlebar)
 
         root_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         root_box.add_css_class("mini-player-body")
@@ -345,7 +341,24 @@ class MiniPlayerWindow(Gtk.Window):
 
         root_box.append(self.left_pane)
         root_box.append(right_pane)
-        self.set_child(root_box)
+
+        overlay = Gtk.Overlay()
+        overlay.set_child(root_box)
+
+        close_btn = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Close Mini Player")
+        close_btn.add_css_class("flat")
+        close_btn.add_css_class("circular")
+        close_btn.add_css_class("mini-player-close-btn")
+        close_btn.set_halign(Gtk.Align.END)
+        close_btn.set_valign(Gtk.Align.START)
+        close_btn.set_margin_top(4)
+        close_btn.set_margin_end(4)
+        close_btn.connect("clicked", lambda *_: self.close())
+        overlay.add_overlay(close_btn)
+
+        win_handle = Gtk.WindowHandle()
+        win_handle.set_child(overlay)
+        self.set_child(win_handle)
 
         self.connect("notify::default-width", self._on_width_changed)
         self.connect("close-request", self._on_close_request)
