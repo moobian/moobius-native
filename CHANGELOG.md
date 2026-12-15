@@ -1,9 +1,14 @@
 # Changelog
 
+## v2.1.7
+
+- constrained python and CSS mini-player minimum height and width
+- RollingTrackLabel centred over the track scrubber row
+- keyboard shortcut Ctrl + M now works to enter mini-player and to exit out back to Moobius
+
 ## v2.1.6
 
 - changed all time toggles in Moobius and mini-player: left scrubber label fixed as elapsed time,  moved click-to-toggle remaining time to the right total duration label.
-
 - mini-player CSS styling refinements
 
 ## v2.1.5

@@ -181,7 +181,8 @@ class RollingTrackLabel(Gtk.DrawingArea):
 
         if text_w <= width:
             self._ensure_timer(False)
-            cr.move_to(0.0, y)
+            x = max(0.0, (width - text_w) / 2.0)
+            cr.move_to(x, y)
             PangoCairo.show_layout(cr, layout)
         else:
             self._ensure_timer(True)
@@ -239,6 +240,7 @@ class MiniPlayerWindow(Gtk.Window):
         self.set_size_request(500, 100)
         self.set_resizable(True)
         self.add_css_class("mini-player-window")
+        self.connect("realize", self._on_realize_constraints)
 
         empty_titlebar = Gtk.Box()
         empty_titlebar.set_visible(False)
@@ -382,6 +384,16 @@ class MiniPlayerWindow(Gtk.Window):
         win_handle.set_child(overlay)
         self.set_child(win_handle)
 
+        shortcut_ctrl = Gtk.ShortcutController()
+        shortcut_ctrl.set_scope(Gtk.ShortcutScope.MANAGED)
+        shortcut_ctrl.add_shortcut(
+            Gtk.Shortcut.new(
+                Gtk.ShortcutTrigger.parse_string("<Primary>m"),
+                Gtk.CallbackAction.new(lambda *_: (self.close(), True)[1]),
+            )
+        )
+        self.add_controller(shortcut_ctrl)
+
         self.connect("notify::default-width", self._on_width_changed)
         self.connect("close-request", self._on_close_request)
 
@@ -391,6 +403,21 @@ class MiniPlayerWindow(Gtk.Window):
 
         self._update_time_labels()
         self._sync_left_third_width()
+
+    def _on_realize_constraints(self, *_args):
+        surface = self.get_surface()
+        if surface is not None and hasattr(surface, "set_size_constraints"):
+            try:
+                surface.set_size_constraints(500, 100, 1200, 100)
+            except Exception:
+                pass
+        elif surface is not None:
+            try:
+                from gi.repository import GdkX11
+                if isinstance(surface, GdkX11.X11Surface):
+                    surface.set_size_hints(500, 100, 1200, 100)
+            except Exception:
+                pass
 
     def _sync_left_third_width(self):
         w = self.get_width()

@@ -280,6 +280,10 @@ scale.volume-control-scale slider {
 .mini-player-window {
   background-color: var(--window-bg-color, @window_bg_color);
   color: var(--window-fg-color, @window_fg_color);
+  min-height: 100px;
+  max-height: 100px;
+  min-width: 500px;
+  max-width: 1200px;
 }
 
 .mini-player-body {
