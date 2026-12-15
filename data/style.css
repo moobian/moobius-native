@@ -283,7 +283,18 @@ scale.volume-control-scale slider {
 }
 
 .mini-player-body {
-  padding: 4px 12px 6px 12px;
+  padding: 12px 12px 4px 12px;
+}
+
+.mini-player-bottom-row {
+  min-height: 24px;
+}
+
+.mini-player-scale {
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .mini-player-controls-pane {

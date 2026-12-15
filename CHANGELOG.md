@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.5
+
+- mini-player UI redesign and element alignment changes
+
 ## v2.1.4
 
 - fixed error with mini-player window scrolling text and python PangoCairo errors

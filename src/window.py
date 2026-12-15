@@ -252,12 +252,13 @@ class MiniPlayerWindow(Gtk.Window):
         # Left third: back/play-pause/next buttons above volume slider
         self.left_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.left_pane.add_css_class("mini-player-controls-pane")
-        self.left_pane.set_valign(Gtk.Align.CENTER)
+        self.left_pane.set_valign(Gtk.Align.END)
         self.left_pane.set_hexpand(False)
         self.left_pane.set_size_request(156, -1)
 
         btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         btn_row.set_halign(Gtk.Align.CENTER)
+        btn_row.set_valign(Gtk.Align.CENTER)
 
         self.prev_btn = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text="Previous Track")
         self.prev_btn.add_css_class("flat")
@@ -282,13 +283,18 @@ class MiniPlayerWindow(Gtk.Window):
         self.left_pane.append(btn_row)
 
         vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        vol_row.add_css_class("mini-player-bottom-row")
         vol_row.set_halign(Gtk.Align.FILL)
+        vol_row.set_valign(Gtk.Align.CENTER)
         vol_icon = Gtk.Image.new_from_icon_name("audio-volume-high-symbolic")
         vol_icon.set_pixel_size(14)
+        vol_icon.set_valign(Gtk.Align.CENTER)
         self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.02)
         self.vol_scale.add_css_class("volume-control-scale")
+        self.vol_scale.add_css_class("mini-player-scale")
         self.vol_scale.set_draw_value(False)
         self.vol_scale.set_hexpand(True)
+        self.vol_scale.set_valign(Gtk.Align.CENTER)
         self.vol_scale.set_value(self.settings.get_double("volume"))
         self.vol_scale.connect("value-changed", self._on_volume_changed)
         vol_row.append(vol_icon)
@@ -298,13 +304,14 @@ class MiniPlayerWindow(Gtk.Window):
         # Right remaining space: rolling artist/track/album text above elapsed/scrubber/total
         right_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         right_pane.set_hexpand(True)
-        right_pane.set_valign(Gtk.Align.CENTER)
+        right_pane.set_valign(Gtk.Align.END)
 
         cur_track = self.player.current_track
         if cur_track is None and self.active_track_path:
             cur_track = next((t for t in self.tracks if t.path == self.active_track_path), None)
 
         self.rolling_label = RollingTrackLabel()
+        self.rolling_label.set_valign(Gtk.Align.CENTER)
         if cur_track is not None:
             self.rolling_label.set_track_info(cur_track.artist, cur_track.title, cur_track.album)
             if self._last_dur <= 0 and cur_track.duration > 0:
@@ -312,12 +319,14 @@ class MiniPlayerWindow(Gtk.Window):
         right_pane.append(self.rolling_label)
 
         scrub_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        scrub_row.add_css_class("mini-player-bottom-row")
         scrub_row.set_hexpand(True)
         scrub_row.set_valign(Gtk.Align.CENTER)
 
         self.elapsed_lbl = Gtk.Label(label="0:00", width_chars=5)
         self.elapsed_lbl.add_css_class("numeric")
         self.elapsed_lbl.add_css_class("elapsed-toggle-label")
+        self.elapsed_lbl.set_valign(Gtk.Align.CENTER)
         elapsed_click = Gtk.GestureClick.new()
         elapsed_click.set_button(Gdk.BUTTON_PRIMARY)
         elapsed_click.connect("pressed", self._on_elapsed_clicked)
@@ -325,8 +334,10 @@ class MiniPlayerWindow(Gtk.Window):
 
         self.scrub_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, max(1.0, self._last_dur), 1)
         self.scrub_scale.add_css_class("track-scrub-scale")
+        self.scrub_scale.add_css_class("mini-player-scale")
         self.scrub_scale.set_draw_value(False)
         self.scrub_scale.set_hexpand(True)
+        self.scrub_scale.set_valign(Gtk.Align.CENTER)
         if self._last_dur > 0:
             self.scrub_scale.set_range(0, self._last_dur)
             self.scrub_scale.set_value(self._last_pos)
@@ -334,11 +345,20 @@ class MiniPlayerWindow(Gtk.Window):
 
         self.duration_lbl = Gtk.Label(label="0:00", width_chars=5)
         self.duration_lbl.add_css_class("numeric")
+        self.duration_lbl.set_valign(Gtk.Align.CENTER)
 
         scrub_row.append(self.elapsed_lbl)
         scrub_row.append(self.scrub_scale)
         scrub_row.append(self.duration_lbl)
         right_pane.append(scrub_row)
+
+        top_row_group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
+        top_row_group.add_widget(btn_row)
+        top_row_group.add_widget(self.rolling_label)
+
+        bottom_row_group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
+        bottom_row_group.add_widget(vol_row)
+        bottom_row_group.add_widget(scrub_row)
 
         root_box.append(self.left_pane)
         root_box.append(right_pane)
