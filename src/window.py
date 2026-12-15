@@ -427,6 +427,11 @@ class MiniPlayerWindow(Gtk.Window):
         self.left_pane.set_size_request(left_w, -1)
 
     def _on_width_changed(self, *_args):
+        w = self.get_default_size()[0]
+        if w > 1200:
+            self.set_default_size(1200, 100)
+        elif w > 0 and w < 500:
+            self.set_default_size(500, 100)
         self._sync_left_third_width()
 
     def _disconnect_player_signals(self):

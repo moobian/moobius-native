@@ -1,9 +1,14 @@
 # Changelog
 
+## v2.1.8
+
+- GTK4 CSS Theme Warning Fix for unsupported max-height and max-width properties
+- Clamped MiniPlayerWindow default width between 500px and 1200px at 100px
+
 ## v2.1.7
 
 - constrained python and CSS mini-player minimum height and width
-- RollingTrackLabel centred over the track scrubber row
+- mini-player RollingTrackLabel centred over the track scrubber row
 - keyboard shortcut Ctrl + M now works to enter mini-player and to exit out back to Moobius
 
 ## v2.1.6
