@@ -325,12 +325,7 @@ class MiniPlayerWindow(Gtk.Window):
 
         self.elapsed_lbl = Gtk.Label(label="0:00", width_chars=5)
         self.elapsed_lbl.add_css_class("numeric")
-        self.elapsed_lbl.add_css_class("elapsed-toggle-label")
         self.elapsed_lbl.set_valign(Gtk.Align.CENTER)
-        elapsed_click = Gtk.GestureClick.new()
-        elapsed_click.set_button(Gdk.BUTTON_PRIMARY)
-        elapsed_click.connect("pressed", self._on_elapsed_clicked)
-        self.elapsed_lbl.add_controller(elapsed_click)
 
         self.scrub_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, max(1.0, self._last_dur), 1)
         self.scrub_scale.add_css_class("track-scrub-scale")
@@ -343,9 +338,15 @@ class MiniPlayerWindow(Gtk.Window):
             self.scrub_scale.set_value(self._last_pos)
         self.scrub_scale.connect("change-value", self._on_scrub_change_value)
 
-        self.duration_lbl = Gtk.Label(label="0:00", width_chars=5)
+        self.duration_lbl = Gtk.Label(label="0:00", width_chars=6)
         self.duration_lbl.add_css_class("numeric")
+        self.duration_lbl.add_css_class("elapsed-toggle-label")
+        self.duration_lbl.set_tooltip_text("Click to toggle Total / Remaining time")
         self.duration_lbl.set_valign(Gtk.Align.CENTER)
+        duration_click = Gtk.GestureClick.new()
+        duration_click.set_button(Gdk.BUTTON_PRIMARY)
+        duration_click.connect("pressed", self._on_duration_clicked)
+        self.duration_lbl.add_controller(duration_click)
 
         scrub_row.append(self.elapsed_lbl)
         scrub_row.append(self.scrub_scale)
@@ -429,14 +430,14 @@ class MiniPlayerWindow(Gtk.Window):
             self.scrub_scale.set_value(pos)
 
     def _update_time_labels(self):
+        self.elapsed_lbl.set_label(format_time(self._last_pos))
         if self.show_remaining_time and self._last_dur > 0:
             rem = max(0.0, self._last_dur - self._last_pos)
-            self.elapsed_lbl.set_label(f"-{format_time(rem)}")
+            self.duration_lbl.set_label(f"-{format_time(rem)}")
         else:
-            self.elapsed_lbl.set_label(format_time(self._last_pos))
-        self.duration_lbl.set_label(format_time(self._last_dur))
+            self.duration_lbl.set_label(format_time(self._last_dur))
 
-    def _on_elapsed_clicked(self, _gesture, _n_press, _x: float, _y: float):
+    def _on_duration_clicked(self, _gesture, _n_press, _x: float, _y: float):
         self.show_remaining_time = not self.show_remaining_time
         self._update_time_labels()
 
@@ -974,14 +975,8 @@ class MoobiusWindow(Adw.ApplicationWindow):
         controls_box.append(self.next_btn)
         transport.append(controls_box)
 
-        self.elapsed_lbl = Gtk.Label(label="0:00", width_chars=6)
+        self.elapsed_lbl = Gtk.Label(label="0:00", width_chars=5)
         self.elapsed_lbl.add_css_class("numeric")
-        self.elapsed_lbl.add_css_class("elapsed-toggle-label")
-        self.elapsed_lbl.set_tooltip_text("Click to toggle Elapsed / Remaining time")
-        elapsed_click = Gtk.GestureClick.new()
-        elapsed_click.set_button(Gdk.BUTTON_PRIMARY)
-        elapsed_click.connect("pressed", self._on_elapsed_clicked)
-        self.elapsed_lbl.add_controller(elapsed_click)
         transport.append(self.elapsed_lbl)
 
         self.scrub_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
@@ -991,8 +986,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
         self.scrub_scale.connect("change-value", self._on_scrub_change_value)
         transport.append(self.scrub_scale)
 
-        self.duration_lbl = Gtk.Label(label="0:00", width_chars=5)
+        self.duration_lbl = Gtk.Label(label="0:00", width_chars=6)
         self.duration_lbl.add_css_class("numeric")
+        self.duration_lbl.add_css_class("elapsed-toggle-label")
+        self.duration_lbl.set_tooltip_text("Click to toggle Total / Remaining time")
+        duration_click = Gtk.GestureClick.new()
+        duration_click.set_button(Gdk.BUTTON_PRIMARY)
+        duration_click.connect("pressed", self._on_duration_clicked)
+        self.duration_lbl.add_controller(duration_click)
         transport.append(self.duration_lbl)
 
         mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -2522,14 +2523,14 @@ class MoobiusWindow(Adw.ApplicationWindow):
             self._update_now_playing_badge()
 
     def _update_time_labels(self):
+        self.elapsed_lbl.set_label(format_time(self._last_pos))
         if self.show_remaining_time and self._last_dur > 0:
             rem = max(0.0, self._last_dur - self._last_pos)
-            self.elapsed_lbl.set_label(f"-{format_time(rem)}")
+            self.duration_lbl.set_label(f"-{format_time(rem)}")
         else:
-            self.elapsed_lbl.set_label(format_time(self._last_pos))
-        self.duration_lbl.set_label(format_time(self._last_dur))
+            self.duration_lbl.set_label(format_time(self._last_dur))
 
-    def _on_elapsed_clicked(self, _gesture, _n_press, _x: float, _y: float):
+    def _on_duration_clicked(self, _gesture, _n_press, _x: float, _y: float):
         self.show_remaining_time = not self.show_remaining_time
         self._update_time_labels()
 

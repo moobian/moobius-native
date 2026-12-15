@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1.6
+
+- changed all time toggles in Moobius and mini-player: left scrubber label fixed as elapsed time,  moved click-to-toggle remaining time to the right total duration label.
+
+- mini-player CSS styling refinements
+
 ## v2.1.5
 
 - mini-player UI redesign and element alignment changes
