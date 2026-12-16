@@ -59,7 +59,7 @@
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="2.1.9.1" date="2026-12-15">
+    <release version="2.1.9.2" date="2026-12-16">
       <description>
         <p>This release adds a mini-player - use keyboard shortcut Ctrl + M to launch or exit the mini-player without interuption to the playing track.</p>
       </description>

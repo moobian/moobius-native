@@ -65,7 +65,7 @@ class MoobiusApplication(Adw.Application):
             developer_name="Moobian",
             website="https://github.com/moobian/moobius-player",
             issue_url="https://github.com/moobian/moobius-player/issues",
-            version="2.1.9.1",
+            version="2.1.9.2",
             comments="A Nautilus-inspired offline music player for GNOME.",
             license_type=Gtk.License.GPL_3_0,
         )

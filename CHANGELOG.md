@@ -1,5 +1,10 @@
 # Changelog
 
+## v45 (Mutagen 1.48.1 Update, Full Project Changelog & Archive Restructuring)
+- **Mutagen Dependency Update (`build-aux/flatpak/io.github.moobius.Player.yml`):** Updated bundled `python3-mutagen` wheel from `1.47.0` to `1.48.1` with updated SHA256 checksum.
+- **Complete Project Changelog (`CHANGELOG.md`):** Added full release history back to `v1`.
+- **Archive Root Restructuring:** Removed the `moobius-native-check/` wrapper prefix and renamed `moobius-native/` to `moobius-player/` in the packaged archive.
+
 ## v44 (Mini-Player Repeat & Shuffle Controls + Compact Left Controls)
 - **Repeat Album, Repeat Track & Shuffle in Mini-Player (`src/window.py`, `data/style.css`):** Added `Repeat Album`, `Repeat Track`, and `Shuffle` toggle buttons to the right of the mini-player track scrubber row, synced with `repeat_mode` and `shuffle_enabled` state.
 - **Compact Left Transport & Volume Controls:** Reduced mini-player transport button sizes, volume slider width, and left-pane width allocation so the right-hand scrubber and mode controls have ample horizontal space.
@@ -114,3 +119,42 @@
 ## v14 (Custom Symbolic Icons, History Navigation & FLAC Support)
 - **App & Symbolic Icons:** Added custom scalable and symbolic SVG icons (`io.github.moobius.Player.svg` and `io.github.moobius.Player-symbolic.svg`).
 - **Browser-Style History & Header Search:** Added Back/Forward navigation buttons and a centered search bar in the main headerbar, alongside FLAC audio scanning and playback support.
+
+## v13 (JSON Metadata Cache & Fast Library Startup)
+- **Persistent Metadata Cache (`src/library.py`):** Added `library_cache.json` caching keyed by file path, `mtime_ns`, and file size so previously scanned tracks load near-instantaneously on startup without re-parsing tags.
+
+## v12 (Chronological Artist Sorting & Track Totals)
+- **Artist Chronological Default Sort:** Added `artist_chronological` default sorting (artist, release year, album, disc/track number) and automatic album track-total calculation (`track/total`) in `src/library.py`.
+
+## v11 (Column Visibility Toggles, Reordering & GSettings Persistence)
+- **Customizable Columns (`src/window.py`, `io.github.moobius.Player.gschema.xml`):** Added column visibility toggles via the header Columns menu and column header context menus, drag-to-reorder columns, and GSettings persistence for `column-order`, `visible-columns`, `column-widths`, `sort-field`, and `sort-ascending`.
+
+## v10 (Sticky Sortable Column Headers & Sort Direction Indicators)
+- **Interactive Column Sorting:** Added clickable `Gtk.ColumnView` headers with ascending/descending sort indicators and multi-field sorting across Artist, Song, Album, Genre, Year, Duration, Track Number, and Bit Rate.
+
+## v9 (Ultra-Compact Text-Only ColumnView)
+- **High-Density Track Rows:** Replaced multi-line list rows with a single-line, text-only `Gtk.ColumnView` (`20px` row height) backed by `Gio.ListStore` and `Gtk.SignalListItemFactory` view recycling for low-memory scrolling across large libraries.
+
+## v8 (Now Playing Sidebar Album Art Card & Playback Status Badge)
+- **Sidebar Now Playing Card (`src/window.py`):** Added a square album artwork card pinned to the bottom of the left sidebar beneath **Play Queue**, displaying embedded cover art, track title/artist/album metadata, and a live `Playing` / `Paused` status badge.
+
+## v7 (Embedded ID3/APIC Cover Art Extraction & LRU Thumbnail Cache)
+- **Bounded Artwork Caching (`src/library.py`):** Implemented embedded `APIC` cover art extraction via `mutagen` and `GdkPixbuf.PixbufLoader` with an `OrderedDict` LRU `Gdk.Texture` cache to keep memory usage bounded.
+
+## v6 (Bottom Transport Bar, Seeking & Volume Persistence)
+- **Playback Controls & Persistence:** Added Previous, Play/Pause, and Next buttons, interactive track progress scrubbing (`seek_simple`), elapsed/total time labels, and GSettings-persisted volume control.
+
+## v5 (GStreamer `playbin` Audio Engine & Live Play Queue)
+- **Audio Playback Backend (`src/player.py`):** Built `AudioPlayer` around GStreamer `playbin` with EOS auto-advance, position polling (`GLib.timeout_add`), state-change signals, and a live **Play Queue** view.
+
+## v4 (Offline MP3 Scanner & Mutagen ID3 Metadata Parser)
+- **Library Scanning (`src/library.py`):** Implemented background recursive folder scanning (`ThreadPoolExecutor`) for `.mp3` files with `mutagen` ID3v1/ID3v2 tag parsing (artist, title, album, genre, year, track number, duration, and bitrate) and saved `music-folders` in GSettings.
+
+## v3 (Nautilus-Inspired Split View, Sidebar & Pathbar Breadcrumbs)
+- **GNOME Files Aesthetic (`src/window.py`, `data/style.css`):** Designed the main window around `Adw.NavigationSplitView` with a Nautilus-style sidebar (**All Songs**, **Albums**, **Artists**, **Years**, **Play Queue**), rounded pill selection rows, and interactive pathbar breadcrumbs.
+
+## v2 (Flatpak Manifest, Build Script & GSettings Schema)
+- **Flatpak Packaging (`build-aux/flatpak/`):** Added `io.github.moobius.Player.yml`, `build-flatpak.sh` (bundling `python3-mutagen`), `io.github.moobius.Player.gschema.xml`, desktop entry, and AppStream metainfo.
+
+## v1 (Initial Project Scaffolding & Meson Build Setup)
+- **Core Application Skeleton:** Created the initial `io.github.moobius.Player` project layout with `Adw.Application` entry point (`src/main.py`, `src/moobius.in`), Meson build configuration (`meson.build`, `meson_options.txt`), GResource bundle (`data/moobius.gresource.xml`), and localization files (`po/`).
