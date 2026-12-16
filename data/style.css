@@ -300,19 +300,29 @@ scale.volume-control-scale slider {
 }
 
 .mini-player-controls-pane {
-  padding-right: 4px;
+  padding-right: 2px;
 }
 
 .mini-player-transport-btn {
-  min-height: 28px;
-  min-width: 28px;
-  padding: 2px;
+  min-height: 24px;
+  min-width: 24px;
+  padding: 1px;
 }
 
 .mini-player-play-btn {
-  min-height: 32px;
-  min-width: 32px;
-  padding: 2px;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 1px;
+}
+
+.mini-player-vol-scale {
+  min-width: 72px;
+}
+
+.mini-player-mode-btn {
+  min-height: 22px;
+  min-width: 22px;
+  padding: 1px 3px;
 }
 
 .mini-player-rolling-text {

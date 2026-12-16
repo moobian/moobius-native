@@ -5,7 +5,7 @@ APP_ID="io.github.moobius.Player"
 MANIFEST="${APP_ID}.yml"
 BUILD_DIR=".flatpak-build"
 REPO_DIR=".flatpak-repo"
-BUNDLE_FILE="moobius-2.1.9-x86_64.flatpak"
+BUNDLE_FILE="moobius-2.1.9.1-x86_64.flatpak"
 
 echo "==> Checking GNOME 51 SDK & Platform..."
 if ! flatpak info org.gnome.Sdk//51 >/dev/null 2>&1; then

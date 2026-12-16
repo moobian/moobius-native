@@ -10,44 +10,46 @@
       Moobius is an offline music player inspired by GNOME Files (Nautilus) using GTK 4 and Libadwaita 1.10.
     </p>
     <ul>
-      <li>Nautilus-style pathbar, searchbar, sidebar and navigation, </li>
-      <li>List view, Albums view, Artists view</li>
-      <li>Chronological album by artist sorting</li>
-      <li>Live Now Playing album art card</li>
+      <li>GNOME Nautilus-style interface</li>
+      <li>View modes: List, Albums grid, Artists list, Artists album grid</li>
+      <li>Chronological album by artist sorting by default</li>
+      <li>Album cover-art cards</li>
+      <li>Mini-player - use Ctrl + M to launch or exit mini-player</li>
       <li>Offline ID3v1/ID3v2 metadata and embedded cover art extraction</li>
+      <li>Playlists: add, remove and edit</li>
     </ul>
   </description>
 
-  <url type="homepage">https://github.com/moobian/moobius-native</url>
-  <url type="bugtracker">https://github.com/moobian/moobius-native/issues</url>
+  <url type="homepage">https://github.com/moobian/moobius-player</url>
+  <url type="bugtracker">https://github.com/moobian/moobius-player/issues</url>
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-list-view.png</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-list-view.png</image>
       <caption>The main Moobius list view</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-albums-grid</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-albums-grid</image>
       <caption>Albums view grid: sourced from track metadata, sorted by Artist Chronological.</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-artists-list</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-artists-list</image>
       <caption>Artist list view: medium sized text, alphabetically sorted.</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-artists-album-grid.png</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-artists-album-grid.png</image>
       <caption>Artists albums view grid: album cards for the artist, sorted by Artist Chronological.</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-now-playing-double-click.png</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-now-playing-double-click.png</image>
       <caption>Now Playing cover-art drill-down: expands to album view with cover art and metadata.</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-search-01-list.png</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-search-01-list.png</image>
       <caption>Search bar: local and native search only, in Songs list view.</caption>
     </screenshot>        
     <screenshot>
-      <image>https://raw.githubusercontent.com/moobian/moobius-native/refs/heads/main/screenshots/moobius-search-02-album-grid.png</image>
+      <image>https://raw.githubusercontent.com/moobian/moobius-player/refs/heads/main/screenshots/moobius-search-02-album-grid.png</image>
       <caption>Search bar: local and native search only, in Albums grid view.</caption>
     </screenshot>   
   </screenshots>
@@ -57,9 +59,9 @@
     <mediatype>audio/mpeg</mediatype>
   </provides>
   <releases>
-    <release version="2.1.9." date="2026-12-14">
+    <release version="2.1.9.1" date="2026-12-15">
       <description>
-        <p>This release adds a mini-player - use keyboard shortcut Ctrl + M to launch or exit the mini-player without interuption to the playing track. Alongside is support for GNOME 51, Rewaita theming, MP3 and FLAC. Navigation has chronological artist sorting and album art grids. Play modes include repeat and shuffle plus playlist creation.</p>
+        <p>This release adds a mini-player - use keyboard shortcut Ctrl + M to launch or exit the mini-player without interuption to the playing track.</p>
       </description>
     </release>
   </releases>

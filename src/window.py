@@ -247,19 +247,19 @@ class MiniPlayerWindow(Gtk.Window):
         empty_titlebar.set_visible(False)
         self.set_titlebar(empty_titlebar)
 
-        root_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        root_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         root_box.add_css_class("mini-player-body")
         root_box.set_hexpand(True)
         root_box.set_vexpand(True)
 
-        # Left third: back/play-pause/next buttons above volume slider
+        # Compact left pane: back/play-pause/next buttons above volume slider
         self.left_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.left_pane.add_css_class("mini-player-controls-pane")
         self.left_pane.set_valign(Gtk.Align.END)
         self.left_pane.set_hexpand(False)
-        self.left_pane.set_size_request(156, -1)
+        self.left_pane.set_size_request(112, -1)
 
-        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         btn_row.set_halign(Gtk.Align.CENTER)
         btn_row.set_valign(Gtk.Align.CENTER)
 
@@ -285,18 +285,20 @@ class MiniPlayerWindow(Gtk.Window):
         btn_row.append(self.next_btn)
         self.left_pane.append(btn_row)
 
-        vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        vol_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         vol_row.add_css_class("mini-player-bottom-row")
         vol_row.set_halign(Gtk.Align.FILL)
         vol_row.set_valign(Gtk.Align.CENTER)
         vol_icon = Gtk.Image.new_from_icon_name("audio-volume-high-symbolic")
-        vol_icon.set_pixel_size(14)
+        vol_icon.set_pixel_size(12)
         vol_icon.set_valign(Gtk.Align.CENTER)
         self.vol_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.02)
         self.vol_scale.add_css_class("volume-control-scale")
         self.vol_scale.add_css_class("mini-player-scale")
+        self.vol_scale.add_css_class("mini-player-vol-scale")
         self.vol_scale.set_draw_value(False)
-        self.vol_scale.set_hexpand(True)
+        self.vol_scale.set_hexpand(False)
+        self.vol_scale.set_size_request(82, -1)
         self.vol_scale.set_valign(Gtk.Align.CENTER)
         self.vol_scale.set_value(self.settings.get_double("volume"))
         self.vol_scale.connect("value-changed", self._on_volume_changed)
@@ -321,7 +323,7 @@ class MiniPlayerWindow(Gtk.Window):
                 self._last_dur = cur_track.duration
         right_pane.append(self.rolling_label)
 
-        scrub_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        scrub_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         scrub_row.add_css_class("mini-player-bottom-row")
         scrub_row.set_hexpand(True)
         scrub_row.set_valign(Gtk.Align.CENTER)
@@ -351,9 +353,47 @@ class MiniPlayerWindow(Gtk.Window):
         duration_click.connect("pressed", self._on_duration_clicked)
         self.duration_lbl.add_controller(duration_click)
 
+        mini_mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        mini_mode_box.set_valign(Gtk.Align.CENTER)
+
+        self.repeat_album_btn = Gtk.ToggleButton(
+            icon_name="media-playlist-repeat-symbolic",
+            tooltip_text="Repeat Album",
+            active=(self.repeat_mode == "album"),
+        )
+        self.repeat_album_btn.add_css_class("flat")
+        self.repeat_album_btn.add_css_class("transport-mode-btn")
+        self.repeat_album_btn.add_css_class("mini-player-mode-btn")
+        self.repeat_album_btn.connect("toggled", self._on_repeat_album_toggled)
+
+        self.repeat_track_btn = Gtk.ToggleButton(
+            icon_name="media-playlist-repeat-song-symbolic",
+            tooltip_text="Repeat Track",
+            active=(self.repeat_mode == "track"),
+        )
+        self.repeat_track_btn.add_css_class("flat")
+        self.repeat_track_btn.add_css_class("transport-mode-btn")
+        self.repeat_track_btn.add_css_class("mini-player-mode-btn")
+        self.repeat_track_btn.connect("toggled", self._on_repeat_track_toggled)
+
+        self.shuffle_btn = Gtk.ToggleButton(
+            icon_name="media-playlist-shuffle-symbolic",
+            tooltip_text="Shuffle",
+            active=self.shuffle_enabled,
+        )
+        self.shuffle_btn.add_css_class("flat")
+        self.shuffle_btn.add_css_class("transport-mode-btn")
+        self.shuffle_btn.add_css_class("mini-player-mode-btn")
+        self.shuffle_btn.connect("toggled", self._on_shuffle_toggled)
+
+        mini_mode_box.append(self.repeat_album_btn)
+        mini_mode_box.append(self.repeat_track_btn)
+        mini_mode_box.append(self.shuffle_btn)
+
         scrub_row.append(self.elapsed_lbl)
         scrub_row.append(self.scrub_scale)
         scrub_row.append(self.duration_lbl)
+        scrub_row.append(mini_mode_box)
         right_pane.append(scrub_row)
 
         top_row_group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
@@ -424,7 +464,7 @@ class MiniPlayerWindow(Gtk.Window):
         w = self.get_width()
         if w <= 0:
             w = self.get_default_size()[0]
-        left_w = max(140, int(w / 3))
+        left_w = max(112, min(140, int(w * 0.23)))
         self.left_pane.set_size_request(left_w, -1)
 
     def _on_width_changed(self, *_args):
@@ -490,6 +530,25 @@ class MiniPlayerWindow(Gtk.Window):
             self.active_track_path = track.path
             self.rolling_label.set_track_info(track.artist, track.title, track.album)
             self.player.load_and_play(track)
+
+    def _on_repeat_album_toggled(self, btn: Gtk.ToggleButton):
+        if btn.get_active():
+            if self.repeat_track_btn.get_active():
+                self.repeat_track_btn.set_active(False)
+            self.repeat_mode = "album"
+        elif self.repeat_mode == "album":
+            self.repeat_mode = "off"
+
+    def _on_repeat_track_toggled(self, btn: Gtk.ToggleButton):
+        if btn.get_active():
+            if self.repeat_album_btn.get_active():
+                self.repeat_album_btn.set_active(False)
+            self.repeat_mode = "track"
+        elif self.repeat_mode == "track":
+            self.repeat_mode = "off"
+
+    def _on_shuffle_toggled(self, btn: Gtk.ToggleButton):
+        self.shuffle_enabled = btn.get_active()
 
     def _album_indices_in_queue(self, track: Track) -> List[int]:
         alb = (track.album or "").lower()
